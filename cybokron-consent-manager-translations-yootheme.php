@@ -5,7 +5,7 @@
  * Description: Easily translate YOOtheme Pro 5 Consent Manager texts from the WordPress admin panel. Supports multiple languages including English, Turkish, Hindi, Korean, Arabic, and German.
  * Version: 1.5.1
  * Author: Ercan ATAY
- * Author URI: https://www.ercanatay.com/en/
+ * Author URI: https://cybokron.com
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: cybokron-consent-manager-translations-yootheme

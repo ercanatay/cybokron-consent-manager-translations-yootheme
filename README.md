@@ -497,7 +497,7 @@ This project is licensed under the GPL v2 or later - see the [LICENSE](LICENSE) 
 
 **Ercan ATAY**
 
-- Website: [ercanatay.com](https://www.ercanatay.com/en/)
+- Website: [cybokron.com](https://cybokron.com)
 - GitHub: [@ercanatay](https://github.com/ercanatay)
 - LinkedIn: [in/ercanatay](https://linkedin.com/in/ercanatay)
 - Twitter: [@ercanataytr](https://twitter.com/ercanataytr)
