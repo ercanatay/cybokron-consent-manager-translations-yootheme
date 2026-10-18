@@ -1,6 +1,6 @@
 # Cybokron Consent Manager Translations for YOOtheme Pro
 
-[![WordPress Plugin Version](https://img.shields.io/badge/version-1.5.1-blue.svg)](https://github.com/ercanatay/cybokron-consent-manager-translations-yootheme)
+[![WordPress Plugin Version](https://img.shields.io/badge/version-1.5.2-blue.svg)](https://github.com/ercanatay/cybokron-consent-manager-translations-yootheme)
 [![WordPress Tested](https://img.shields.io/badge/WordPress-5.0--7.0-green.svg)](https://wordpress.org)
 [![PHP Version](https://img.shields.io/badge/PHP-7.4%2B-purple.svg)](https://php.net)
 [![License](https://img.shields.io/badge/license-GPL--2.0%2B-red.svg)](https://www.gnu.org/licenses/gpl-2.0.html)
@@ -255,6 +255,9 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 ```
 
 ## 📝 Changelog
+
+### 1.5.2 (2026-10-18)
+- **Housekeeping**: Plugin and author website links now point to https://cybokron.com; no functional changes
 
 ### 1.5.1 (2026-08-10)
 - **Compatibility**: Verified against WordPress 7.0.3 on PHP 8.4.19 with YOOtheme Pro 5.0.37 active and `WP_DEBUG` enabled — clean activation, settings screen and front end render, all AJAX endpoints (save, health check, quality check, export, snapshots) return success, and zero PHP warnings, notices, deprecations or fatal errors were produced
