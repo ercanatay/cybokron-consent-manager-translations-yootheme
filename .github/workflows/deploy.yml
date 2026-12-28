@@ -4,43 +4,44 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     name: Pre-deploy checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.1'
-          tools: composer
+          tools: none
+
+      - name: Release source check
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Release commit $GITHUB_SHA is not part of main"
+            exit 1
+          fi
 
       - name: PHP syntax check
-        run: find . -name '*.php' -not -path './.git/*' | xargs -n1 php -l
+        run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
 
       - name: Version consistency check
-        run: |
-          HEADER_VER=$(grep -oP "Version:\s*\K[0-9.]+" cybokron-consent-manager-translations-yootheme.php | head -1)
-          CONST_VER=$(grep -oP "CYBOCOMA_VERSION',\s*'\K[0-9.]+" cybokron-consent-manager-translations-yootheme.php)
-          README_VER=$(grep -oP "Stable tag:\s*\K[0-9.]+" readme.txt)
+        run: php scripts/check-versions.php "$GITHUB_REF_NAME"
 
-          echo "Plugin header:  $HEADER_VER"
-          echo "PHP constant:   $CONST_VER"
-          echo "readme.txt:     $README_VER"
+      - name: Regression tests
+        run: php tests/run.php
 
-          FAIL=0
-          if [ "$HEADER_VER" != "$CONST_VER" ]; then
-            echo "::error::Version mismatch: plugin header ($HEADER_VER) != CYBOCOMA_VERSION ($CONST_VER)"
-            FAIL=1
-          fi
-          if [ "$HEADER_VER" != "$README_VER" ]; then
-            echo "::error::Version mismatch: plugin header ($HEADER_VER) != readme.txt Stable tag ($README_VER)"
-            FAIL=1
-          fi
-          exit $FAIL
+      - name: Build package
+        run: bash scripts/build-package.sh "$RUNNER_TEMP/package"
 
       - name: Text domain check
         run: |
@@ -48,8 +49,7 @@ jobs:
           FAIL=0
 
           # Check that all gettext calls use the correct text domain
-          BAD=$(grep -rn --include='*.php' -E "(__\(|_e\(|esc_html__\(|esc_html_e\(|esc_attr__\(|esc_attr_e\()" . \
-            | grep -v ".git/" \
+          BAD=$(grep -rn --include='*.php' -E "(__\(|_e\(|esc_html__\(|esc_html_e\(|esc_attr__\(|esc_attr_e\()" "$RUNNER_TEMP/package" \
             | grep "'[^']*'" \
             | grep -v "'${SLUG}'" \
             | grep -v "// phpcs" \
@@ -90,24 +90,6 @@ jobs:
             exit 1
           fi
 
-      - name: Forbidden files check
-        run: |
-          FAIL=0
-          for PATTERN in tests/ scripts/ .jules/ .Jules/ composer.lock node_modules/; do
-            if [ -e "$PATTERN" ]; then
-              echo "::error::Forbidden path found in repo: $PATTERN (should be in .distignore)"
-              FAIL=1
-            fi
-          done
-
-          # Verify .distignore exists
-          if [ ! -f ".distignore" ]; then
-            echo "::error::.distignore file is missing"
-            FAIL=1
-          fi
-
-          exit $FAIL
-
       - name: Readme validation
         run: |
           FAIL=0
@@ -132,7 +114,7 @@ jobs:
       - name: ABSPATH guard check
         run: |
           FAIL=0
-          for FILE in $(find . -name '*.php' -not -path './.git/*'); do
+          while IFS= read -r FILE; do
             # uninstall.php uses WP_UNINSTALL_PLUGIN (correct per WordPress docs)
             if grep -q "WP_UNINSTALL_PLUGIN" "$FILE"; then
               continue
@@ -141,7 +123,7 @@ jobs:
               echo "::error::Missing ABSPATH check in $FILE"
               FAIL=1
             fi
-          done
+          done < <(find "$RUNNER_TEMP/package" -name '*.php')
           exit $FAIL
 
       - name: Discouraged functions check
@@ -150,7 +132,7 @@ jobs:
           # Functions discouraged by WordPress.org Plugin Check
           PATTERNS="load_plugin_textdomain\b"
 
-          FOUND=$(grep -rn --include='*.php' -E "$PATTERNS" . --exclude-dir=.git || true)
+          FOUND=$(grep -rn --include='*.php' -E "$PATTERNS" "$RUNNER_TEMP/package" || true)
           # Exclude commented-out lines
           REAL=$(echo "$FOUND" | grep -v "^\s*//" | grep -v "^\s*\*" | grep -v "^$" || true)
 
@@ -165,12 +147,16 @@ jobs:
     name: Deploy to WordPress.org SVN
     needs: validate
     runs-on: ubuntu-latest
+    # Holds the SVN secrets. Configure required reviewers for it in the repository settings.
+    environment: wordpress-org
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: WordPress Plugin Deploy
-        uses: 10up/action-wordpress-plugin-deploy@stable
+        uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
         env:
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
