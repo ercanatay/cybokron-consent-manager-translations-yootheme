@@ -29,12 +29,12 @@ A lightweight WordPress plugin that allows you to customize all 25 text strings 
 All screenshots use demo data.
 
 ### Settings overview
-Locale scope, language preset, global toggle, update status and compatibility health.
+The redesigned settings screen: locale scope, language preset, global toggle, string tabs and live preview.
 
 ![Settings overview](docs/screenshots/settings-overview.png)
 
 ### Strings editor & live preview
-Modal strings with character counters, placeholder notes and the live preview.
+German preset with customized texts, character counters, per-field reset and the live preview.
 
 ![Strings editor and live preview](docs/screenshots/strings-editor.png)
 
@@ -43,17 +43,28 @@ Texts for the OpenStreetMap, Google Maps, Vimeo and YouTube services.
 
 ![Services tab](docs/screenshots/services-tab.png)
 
-### Tools, health and snapshots
+### Health & update status
+Compatibility health, QA check results and WordPress.org update status.
 
-| Update status & compatibility health | QA check, import/export & snapshots |
-|---|---|
-| ![Update status and compatibility health](docs/screenshots/health-check.png) | ![Tools and snapshots](docs/screenshots/snapshots-tools.png) |
+![Compatibility health and update status](docs/screenshots/health-check.png)
+
+### Snapshots & data tools
+Import, export, copy from another locale and snapshot restore.
+
+![Snapshots and data tools](docs/screenshots/snapshots-tools.png)
+
+### Copy locale dialog
 
 ![Copy settings from another locale](docs/screenshots/copy-locale-modal.png)
 
 ### Mobile
 
 <img src="docs/screenshots/mobile.png" alt="Settings page on a 390px wide screen" width="390">
+
+### Dark
+The screen follows the system dark color scheme.
+
+![Settings screen in dark mode](docs/screenshots/dark.png)
 
 ## 🌐 Supported Languages (36 Languages)
 

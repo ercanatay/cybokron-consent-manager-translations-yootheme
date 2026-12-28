@@ -766,10 +766,6 @@
 	background: var(--live-wash);
 }
 
-#cybocoma-app .pv-b.is-live {
-	background: var(--live-wash);
-}
-
 @container pv (min-width: 620px) {
 	#cybocoma-app .pv {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
