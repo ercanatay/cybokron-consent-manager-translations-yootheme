@@ -20,6 +20,8 @@
 .cybocoma-header h1 {
     margin: 0 0 10px 0;
     font-size: 28px;
+    /* WordPress admin inherits an 18.2px line height, so wrapped lines overlap. */
+    line-height: 32px;
     font-weight: 600;
     color: #fff;
     display: flex;
@@ -37,6 +39,17 @@
     margin: 0;
     opacity: 0.9;
     font-size: 14px;
+}
+
+@media (max-width: 600px) {
+    .cybocoma-header {
+        padding: 20px 16px;
+    }
+
+    .cybocoma-header h1 {
+        font-size: 22px;
+        line-height: 28px;
+    }
 }
 
 .cybocoma-content {

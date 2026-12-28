@@ -53,7 +53,7 @@ Texts for the OpenStreetMap, Google Maps, Vimeo and YouTube services.
 
 ### Mobile
 
-<img src="docs/screenshots/mobile.png" alt="Strings editor on a 390px wide screen" width="390">
+<img src="docs/screenshots/mobile.png" alt="Settings page on a 390px wide screen" width="390">
 
 ## 🌐 Supported Languages (36 Languages)
 
