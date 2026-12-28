@@ -1,6 +1,6 @@
 # Cybokron Consent Manager Translations for YOOtheme Pro
 
-[![WordPress Plugin Version](https://img.shields.io/badge/version-1.5.3-blue.svg)](https://github.com/ercanatay/cybokron-consent-manager-translations-yootheme)
+[![WordPress Plugin Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](https://github.com/ercanatay/cybokron-consent-manager-translations-yootheme)
 [![WordPress Tested](https://img.shields.io/badge/WordPress-5.0--7.2-green.svg)](https://wordpress.org)
 [![PHP Version](https://img.shields.io/badge/PHP-7.4%2B-purple.svg)](https://php.net)
 [![License](https://img.shields.io/badge/license-GPL--2.0%2B-red.svg)](https://www.gnu.org/licenses/gpl-2.0.html)
@@ -15,7 +15,7 @@ A lightweight WordPress plugin that allows you to customize all 25 text strings 
 - ✅ **36 Pre-configured Languages** - Ready to use out of the box
 - ✅ **Auto Language Detection** - Automatically uses WordPress default language
 - ✅ **Locale Scope Support** - Store different overrides per WordPress locale
-- ✅ **Easy Admin Interface** - Tabbed UI for better organization
+- ✅ **Easy Admin Interface** - Original, translation and preview side by side; light and dark, desktop to phone, left-to-right and right-to-left
 - ✅ **Live Preview & Inline QA** - Real-time preview with field-level validation
 - ✅ **Compatibility Health Check** - Detect potential YOOtheme string drift
 - ✅ **Snapshots & Rollback** - Restore previous settings in one click
@@ -307,6 +307,16 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 3. Run the tests described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 📝 Changelog
+
+### 1.6.0 (2026-12-28)
+- **New**: Redesigned settings screen. The original text, the translation and the live preview are next to each other, the save bar stays at the bottom of the window, and health, data and update status are three cards below the editor
+- **New**: The tabs count customized texts, the preview outlines the text being edited, and the save bar shows unsaved changes
+- **New**: Dark colors that follow the system setting, and layouts for tablets and phones
+- **Changed**: Confirmations are asked in the page instead of a browser dialog. Import and copy errors are shown inside their dialog
+- **Changed**: Snapshots have readable names and local dates; the AJAX payload has an additional `title` field
+- **Fixed**: The progress bar was not updated after **Reset Field**, and search showed the headings of sections without a match
+- **Accessibility**: Visible keyboard focus, better contrast, reduced motion, logical properties for right-to-left admin languages, and `lang`/`dir` on every translation
+- **Unchanged**: Stored settings, AJAX actions, validation rules, presets and front-end output
 
 ### 1.5.3 (2026-12-28)
 - **Security**: The live preview no longer runs HTML hidden in encoded text (`&lt;img …&gt;`), and it drops links with unsafe schemes such as `javascript:`. Encoded tags are now rejected on save, import, snapshot restore and locale copy

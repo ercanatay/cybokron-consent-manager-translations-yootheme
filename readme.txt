@@ -3,7 +3,7 @@ Contributors: cybokron
 Tags: yootheme, consent-manager, gdpr, cookie-consent, translation
 Requires at least: 5.0
 Tested up to: 7.2
-Stable tag: 1.5.3
+Stable tag: 1.6.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -91,6 +91,16 @@ Enable periodic checks from plugin settings. The plugin reads WordPress core upd
 3. Live preview, action buttons, and snapshot rollback panel
 
 == Changelog ==
+
+= 1.6.0 =
+* New: Redesigned settings screen. The original text, your translation and the live preview are next to each other, and saving stays in reach at the bottom of the window.
+* New: The tabs count your customized texts, the preview outlines the text you are editing, and the save bar tells you about unsaved changes.
+* New: Dark colors when your system uses them, and layouts for tablets and phones.
+* Changed: Questions such as "Reset to Default" are asked in the page instead of a browser dialog. Import and copy errors are shown inside their dialog.
+* Changed: Snapshots have readable names and local dates.
+* Fixed: The progress bar was not updated after "Reset Field", and search showed the headings of sections without a match.
+* Accessibility: Visible keyboard focus, better contrast, reduced motion, and right-to-left support for the screen and for Arabic, Hebrew and Persian texts.
+* No changes to stored settings, presets or the texts on your site.
 
 = 1.5.3 =
 * Security: The live preview no longer runs HTML hidden in encoded text, and it drops links with unsafe schemes. Encoded tags are rejected when settings are stored.
@@ -313,6 +323,9 @@ Enable periodic checks from plugin settings. The plugin reads WordPress core upd
 * Tabbed admin interface
 
 == Upgrade Notice ==
+
+= 1.6.0 =
+Redesigned settings screen with dark, mobile and right-to-left layouts. Stored settings and the texts on your site do not change.
 
 = 1.5.3 =
 Security and bugfix release: fixes script execution in the live preview, a possible front-end error caused by percent signs, JSON import and the Services tab.
