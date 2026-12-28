@@ -299,6 +299,26 @@ class CYBOCOMA_Options {
 	}
 
 	/**
+	 * Get a readable, translated title for a stored snapshot label.
+	 *
+	 * @param string $label Snapshot label key.
+	 * @return string
+	 */
+	public static function get_snapshot_title($label) {
+		$titles = [
+			'manual_save' => __('Manual save', 'cybokron-consent-manager-translations-yootheme'),
+			'before_change' => __('Before change', 'cybokron-consent-manager-translations-yootheme'),
+			'import' => __('Import', 'cybokron-consent-manager-translations-yootheme'),
+			'reset_default' => __('Reset to Default', 'cybokron-consent-manager-translations-yootheme'),
+			'copy_locale' => __('Copy From Locale', 'cybokron-consent-manager-translations-yootheme'),
+			'rollback' => __('Restore Snapshot', 'cybokron-consent-manager-translations-yootheme'),
+			'activation' => __('Plugin activation', 'cybokron-consent-manager-translations-yootheme')
+		];
+
+		return isset($titles[$label]) ? $titles[$label] : ucfirst(str_replace('_', ' ', (string) $label));
+	}
+
+	/**
 	 * Get a single snapshot by ID.
 	 *
 	 * @param string $snapshot_id Snapshot ID.

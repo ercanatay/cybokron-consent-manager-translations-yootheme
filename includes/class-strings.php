@@ -78,6 +78,11 @@ class CYBOCOMA_Strings {
 	];
 
 	/**
+	 * Preset languages that are written from right to left
+	 */
+	private static $rtl_languages = ['ar', 'fa', 'he'];
+
+	/**
 	 * WordPress locale to plugin language code mapping
 	 */
 	private static $locale_map = [
@@ -167,6 +172,25 @@ class CYBOCOMA_Strings {
 	 */
 	public static function is_valid_language($lang) {
 		return isset(self::$languages[$lang]);
+	}
+
+	/**
+	 * Get preset languages that are written from right to left
+	 *
+	 * @return string[]
+	 */
+	public static function get_rtl_languages() {
+		return self::$rtl_languages;
+	}
+
+	/**
+	 * Check if a preset language is written from right to left
+	 *
+	 * @param string $lang Language code
+	 * @return bool
+	 */
+	public static function is_rtl_language($lang) {
+		return in_array($lang, self::$rtl_languages, true);
 	}
 
 	/**
