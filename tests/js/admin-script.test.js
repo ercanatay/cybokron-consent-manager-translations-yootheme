@@ -41,8 +41,6 @@ function openPage(customStrings = {}) {
 		window,
 		document: window.document,
 		requests: [],
-		confirms: [],
-		confirmAnswer: true,
 		parsed: [],
 		field: (key) => window.document.querySelector(`[name="strings[${key}]"]`),
 		preview: (key) => window.document.querySelector(`[data-preview-key="${key}"]`),
@@ -54,6 +52,16 @@ function openPage(customStrings = {}) {
 			const element = window.document.getElementById(id);
 			element.value = value;
 			element.dispatchEvent(new window.Event('change', { bubbles: true }));
+		},
+		/** Text of the open in-page confirmation, or null. */
+		question() {
+			const overlay = window.document.getElementById('cybocoma-confirm-modal');
+			return overlay.classList.contains('show') ? window.document.getElementById('cybocoma-confirm-text').textContent : null;
+		},
+		answer(accept) {
+			assert.ok(page.question(), 'a question is open');
+			window.document.querySelector(accept ? '#cybocoma-confirm-submit' : '#cybocoma-confirm-modal .cybocoma-modal-close').click();
+			assert.equal(page.question(), null);
 		},
 		press(element, key, init = {}) {
 			element.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
@@ -72,11 +80,8 @@ function openPage(customStrings = {}) {
 	});
 
 	window.scrollTo = () => {};
-	window.confirm = (message) => {
-		page.confirms.push(message);
-		return page.confirmAnswer;
-	};
-	window.cybocomaAdmin = { ajaxUrl: '/ajax', nonce: 'nonce', strings: { error: 'Generic error' } };
+	window.confirm = () => assert.fail('questions are asked in the page');
+	window.cybocomaAdmin = { ajaxUrl: '/ajax', nonce: 'nonce', rtlLanguages: ['ar', 'fa', 'he'], strings: { error: 'Generic error' } };
 	window.eval(jquery);
 	window.jQuery.fx.off = true;
 	window.jQuery.ajax = (request) => page.requests.push(request);
@@ -228,20 +233,226 @@ test('only the latest scope response is used', options, async () => {
 
 test('unsaved texts are not discarded without confirmation', options, async () => {
 	const page = await openPage();
+	const scope = page.document.getElementById('cybocoma-scope-locale');
+	const language = page.document.getElementById('cybocoma-language');
 	page.type('button_accept', 'Mine');
-	page.confirmAnswer = false;
 
 	page.select('cybocoma-scope-locale', 'tr_TR');
-	assert.equal(page.document.getElementById('cybocoma-scope-locale').value, 'en_US');
+	assert.match(page.question(), /unsaved changes/);
+	assert.equal(scope.value, 'en_US', 'the select waits for the answer');
+	page.answer(false);
+	assert.equal(scope.value, 'en_US');
+
 	page.select('cybocoma-language', 'tr');
-	assert.equal(page.document.getElementById('cybocoma-language').value, 'en');
-	assert.equal(page.confirms.length, 2);
+	assert.match(page.question(), /replaces the customized texts/);
+	page.press(page.document.activeElement, 'Escape');
+	assert.equal(page.question(), null, 'Escape means no');
+	assert.equal(language.value, 'en');
 	assert.equal(page.requests.length, 0);
 	assert.equal(page.field('button_accept').value, 'Mine');
 
-	page.confirmAnswer = true;
 	page.select('cybocoma-language', 'tr');
+	page.answer(true);
 	assert.equal(page.requests.length, 1);
+	assert.equal(page.requests[0].data.language, 'tr');
+	assert.equal(language.value, 'tr');
+
+	page.select('cybocoma-scope-locale', 'tr_TR');
+	page.answer(true);
+	assert.equal(page.requests.length, 2);
+	assert.equal(page.requests[1].data.settings_locale, 'tr_TR');
+	assert.equal(scope.value, 'tr_TR');
+});
+
+test('reset asks first and is sent only after a yes', options, async () => {
+	const page = await openPage({ button_accept: 'Mine' });
+	const reset = page.document.getElementById('cybocoma-reset-btn');
+	reset.focus();
+	reset.click();
+	assert.equal(page.document.querySelector('#cybocoma-confirm-modal [role]').getAttribute('role'), 'alertdialog');
+	assert.ok(page.document.activeElement.classList.contains('cybocoma-modal-close'), 'the safe answer has focus');
+
+	page.press(page.document.body, 's', { ctrlKey: true });
+	assert.equal(page.requests.length, 0, 'the save shortcut is off while a dialog is open');
+	page.answer(false);
+	assert.equal(page.document.activeElement, reset);
+	assert.equal(page.requests.length, 0);
+
+	reset.click();
+	page.answer(true);
+	assert.equal(page.requests[0].data.action, 'cybocoma_reset_settings');
+	assert.equal(reset.disabled, true);
+	assert.match(reset.textContent, /Resetting/);
+	page.requests[0].complete();
+	assert.equal(reset.disabled, false);
+	assert.equal(reset.textContent, 'Reset to Default');
+});
+
+test('copying asks above the dialog and shows errors inside it', options, async () => {
+	const page = await openPage();
+	const modal = page.document.getElementById('cybocoma-copy-locale-modal');
+	const form = page.document.getElementById('cybocoma-copy-locale-form');
+	const submit = () => form.dispatchEvent(new page.window.Event('submit', { bubbles: true, cancelable: true }));
+	page.document.getElementById('cybocoma-copy-locale-btn').click();
+
+	submit();
+	assert.equal(page.question(), null);
+	assert.match(modal.querySelector('[role="alert"]').textContent, /Select a source locale first/);
+
+	page.document.getElementById('cybocoma-copy-source-locale').value = 'tr_TR';
+	submit();
+	assert.match(page.question(), /overwrite current settings/);
+	assert.equal(modal.inert, true);
+	page.press(page.document.activeElement, 'Escape');
+	assert.ok(modal.classList.contains('show'), 'Escape closes the question only');
+	assert.equal(modal.inert, false);
+
+	submit();
+	page.answer(true);
+	assert.equal(page.requests[0].data.source_locale, 'tr_TR');
+	page.requests[0].success({ success: false, data: { message: 'No <b>copy</b>.' } });
+	assert.equal(modal.querySelector('[role="alert"]').textContent, 'No <b>copy</b>.');
+
+	// An answer that arrives after the dialog was closed is not shown the next time.
+	page.press(page.document.activeElement, 'Escape');
+	page.requests[0].success({ success: false, data: { message: 'Late.' } });
+	page.document.getElementById('cybocoma-copy-locale-btn').click();
+	assert.equal(modal.querySelector('[role="alert"]').textContent, '');
+	page.requests[0].success({ success: true, data: { message: 'Done', scope: { scopeLocale: 'en_US' } } });
+	assert.ok(!modal.classList.contains('show'));
+	assert.equal(page.document.querySelector('.cybocoma-wrap').inert, false);
+});
+
+test('import shows the file, rejects other types and confirms another locale', options, async () => {
+	const page = await openPage();
+	const modal = page.document.getElementById('cybocoma-import-modal');
+	const input = page.document.getElementById('cybocoma-import-file');
+	const area = modal.querySelector('.cybocoma-file-input-wrapper');
+	const alert = modal.querySelector('[role="alert"]');
+	const submit = () => page.document.getElementById('cybocoma-import-form').dispatchEvent(new page.window.Event('submit', { bubbles: true, cancelable: true }));
+	const choose = (name) => {
+		const files = name ? [new page.window.File(['{}'], name)] : [];
+		Object.defineProperty(input, 'files', { configurable: true, value: files });
+		Object.defineProperty(input, 'value', { configurable: true, writable: true, value: name ? `C:\\fakepath\\${name}` : '' });
+		input.dispatchEvent(new page.window.Event('change', { bubbles: true }));
+	};
+	page.document.getElementById('cybocoma-import-btn').click();
+
+	choose('<img src=x onerror="window.hacked=1">.csv');
+	assertInert(page);
+	assert.ok(area.classList.contains('is-bad'));
+	assert.match(alert.textContent, /Only JSON files/);
+	submit();
+	assert.equal(page.requests.length, 0);
+
+	choose('export.json');
+	assert.ok(area.classList.contains('has-file') && !area.classList.contains('is-bad'));
+	assert.equal(modal.querySelector('.cybocoma-file-name').textContent, 'export.json');
+	assert.equal(alert.textContent, '');
+
+	const request = () => page.requests[page.requests.length - 1];
+	submit();
+	assert.equal(request().data.get('confirm_locale'), null);
+	request().success({ success: false, data: { code: 'locale_mismatch', message: 'Settings for de_DE. Import anyway?' } });
+	request().complete();
+	assert.equal(page.question(), 'Settings for de_DE. Import anyway?');
+	page.answer(true);
+	assert.equal(page.requests.length, 2);
+	assert.equal(request().data.get('confirm_locale'), '1');
+	request().success({ success: true, data: { scope: { scopeLocale: 'en_US' } } });
+	request().complete();
+	assert.ok(!modal.classList.contains('show'));
+	assert.ok(modal.querySelector('.cybocoma-file-name').hidden);
+});
+
+test('status texts of the page follow the form', options, async () => {
+	const page = await openPage({ button_accept: 'Mine' });
+	const count = (group) => page.document.querySelector(`#cybocoma-tab-btn-${group} .ccm-n`);
+	const dirty = page.document.getElementById('cybocoma-dirty');
+	const group = page.field('button_accept').closest('.cybocoma-string-group');
+
+	assert.equal(count('banner').hidden, false);
+	assert.equal(count('banner').textContent.trim(), '1 customized');
+	assert.equal(count('modal').hidden, true);
+	assert.equal(page.document.getElementById('cybocoma-stats-bar').getAttribute('aria-valuenow'), '1');
+	assert.ok(group.classList.contains('is-custom'));
+	assert.equal(dirty.hidden, true);
+
+	group.querySelector('.cybocoma-reset-field').click();
+	assert.equal(count('banner').hidden, true);
+	assert.ok(!group.classList.contains('is-custom'));
+	assert.equal(dirty.hidden, false);
+	page.type('button_accept', 'Mine');
+	assert.equal(dirty.hidden, true);
+
+	page.field('button_accept').focus();
+	assert.ok(page.preview('button_accept').classList.contains('is-live'));
+	page.field('button_reject').focus();
+	assert.ok(!page.preview('button_accept').classList.contains('is-live'));
+});
+
+test('texts and preview get the language and direction of the preset', options, async () => {
+	const page = await openPage();
+	const areas = () => [page.field('button_accept'), page.field('modal_content'), page.document.getElementById('cybocoma-preview')];
+	const check = (lang, dir) => areas().forEach((area) => assert.deepEqual([area.lang, area.dir], [lang, dir]));
+	check('en', 'ltr');
+
+	page.select('cybocoma-language', 'ar');
+	page.requests[0].success({ success: true, data: { resolvedLanguage: 'ar', translations: { button_accept: 'قبول' } } });
+	check('ar', 'rtl');
+
+	page.select('cybocoma-scope-locale', 'de_DE');
+	page.answer(true);
+	page.requests[1].success({ success: true, data: { scope: { scopeLocale: 'de_DE', resolvedLanguage: 'de' } } });
+	check('de', 'ltr');
+	assert.equal(page.document.getElementById('cybocoma-scope-current').textContent, 'de_DE');
+});
+
+test('search shows matching sections only', options, async () => {
+	const page = await openPage();
+	const search = page.document.getElementById('cybocoma-search-strings');
+	const none = page.document.getElementById('cybocoma-no-results');
+	const clear = page.document.getElementById('cybocoma-search-clear');
+	const panels = () => [...page.document.querySelectorAll('.cybocoma-tab-content')].filter((panel) => !panel.hidden).map((panel) => panel.id);
+	const find = (query) => {
+		search.value = query;
+		search.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+	};
+
+	find('show services');
+	assert.deepEqual(panels(), ['cybocoma-tab-buttons']);
+	assert.equal(clear.hidden, false);
+	find('newsletter');
+	assert.deepEqual(panels(), []);
+	assert.equal(none.hidden, false);
+	clear.click();
+	assert.deepEqual(panels(), ['cybocoma-tab-banner']);
+	assert.equal(none.hidden, true);
+	assert.equal(clear.hidden, true);
+	assert.equal(page.document.activeElement, search);
+});
+
+test('server messages, health and quality results are shown as text', options, async () => {
+	const page = await openPage();
+	const html = '<img src=x onerror="window.hacked=1"> %s';
+	const quality = { status: 'error', issues: [html], warnings: [html] };
+	const health = { status: 'warning', issues: [html], warnings: [html] };
+	page.select('cybocoma-scope-locale', 'tr_TR');
+	page.requests[0].success({ success: true, data: { scope: {
+		scopeLocale: 'tr_TR', quality, health,
+		snapshots: [{ id: '1', label: 'manual_save', title: html, created_at: '2026-12-28T11:20:05+00:00' }],
+		updater: { status: 'error', statusLabel: html, lastError: html, lastCheckedAt: html }
+	} } });
+	page.select('cybocoma-scope-locale', 'de_DE');
+	page.requests[1].error({ responseJSON: { data: { message: html } } });
+
+	assert.deepEqual(page.parsed.filter((parsed) => /<img/i.test(parsed)), [], 'a message was parsed as HTML');
+	assert.equal(page.document.querySelectorAll('.cybocoma-wrap img').length, 1, 'only the logo');
+	assert.equal(page.document.querySelectorAll('#cybocoma-quality-report li').length, 2);
+	assert.equal(page.document.querySelector('#cybocoma-health-list li').textContent, html);
+	assert.equal(page.document.getElementById('cybocoma-message').textContent, html);
+	assert.equal(page.document.getElementById('cybocoma-updater-status').className, 'is-err');
+	assert.match(page.document.querySelectorAll('#cybocoma-snapshot-select option')[1].textContent, /2026/);
 });
 
 test('dialogs are labelled, take focus and close with Escape', options, async () => {
