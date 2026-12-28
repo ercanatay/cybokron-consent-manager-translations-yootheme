@@ -34,6 +34,14 @@ class CYBOCOMA_Health {
 	private static $dirty = false;
 
 	/**
+	 * Theme files that hold the consent source strings, relative to the theme directory.
+	 */
+	const CONSENT_FILES = [
+		'templates/consent.php',
+		'packages/theme-wordpress/src/Listener/LoadThemeI18n.php'
+	];
+
+	/**
 	 * Minimum interval between DB persists (in seconds).
 	 */
 	const PERSIST_INTERVAL = 3600;
@@ -59,7 +67,8 @@ class CYBOCOMA_Health {
 			'matched_count' => 0,
 			'unmatched_count' => 0,
 			'unmatched_strings' => [],
-			'plugin_version' => CYBOCOMA_VERSION
+			'plugin_version' => CYBOCOMA_VERSION,
+			'theme_version' => ''
 		];
 	}
 
@@ -82,6 +91,12 @@ class CYBOCOMA_Health {
 
 		if (!is_array($report['unmatched_strings'])) {
 			$report['unmatched_strings'] = [];
+		}
+
+		// Findings of another plugin version may already be fixed.
+		if ($report['plugin_version'] !== CYBOCOMA_VERSION) {
+			$report = self::get_default_report();
+			self::$dirty = true;
 		}
 
 		self::$report = $report;
@@ -110,7 +125,8 @@ class CYBOCOMA_Health {
 	 * @return void
 	 */
 	public static function record_unmatched($original) {
-		if (!self::looks_like_consent_string($original)) {
+		// Admin and customizer labels are not consent texts.
+		if (is_admin() || !self::looks_like_consent_string($original)) {
 			return;
 		}
 
@@ -157,10 +173,7 @@ class CYBOCOMA_Health {
 			'statistics',
 			'marketing',
 			'accept',
-			'reject',
-			'save',
-			'service',
-			'settings'
+			'reject'
 		];
 
 		foreach ($keywords as $keyword) {
@@ -173,12 +186,68 @@ class CYBOCOMA_Health {
 	}
 
 	/**
+	 * Start a new report when the YOOtheme version changed.
+	 *
+	 * @param string $theme_version Installed parent theme version.
+	 * @return void
+	 */
+	private static function sync_theme_version($theme_version) {
+		$report = self::get_report();
+		if ($report['theme_version'] === $theme_version) {
+			return;
+		}
+
+		// Reports from before 1.5.3 carry no theme version; keep their data.
+		if ($report['theme_version'] !== '') {
+			$report = self::get_default_report();
+		}
+
+		$report['theme_version'] = $theme_version;
+		self::$report = $report;
+		self::$dirty = true;
+		self::persist(true);
+	}
+
+	/**
+	 * Look for the known source strings in the YOOtheme consent files.
+	 *
+	 * @param string $theme_dir Parent theme directory.
+	 * @return string[]|null Keys whose source text is missing, or null when the files were not found.
+	 */
+	public static function find_missing_source_strings($theme_dir) {
+		$source = '';
+		foreach (self::CONSENT_FILES as $file) {
+			$path = rtrim((string) $theme_dir, '/\\') . '/' . $file;
+			if (!is_readable($path)) {
+				return null;
+			}
+
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads a local theme file.
+			$source .= (string) file_get_contents($path);
+		}
+
+		$missing = [];
+		foreach (CYBOCOMA_Strings::get_string_keys() as $key => $original) {
+			// Match the whole PHP literal, otherwise "Save" would match any word containing it.
+			if (strpos($source, "'" . $original . "'") === false && strpos($source, '"' . addcslashes($original, '"') . '"') === false) {
+				$missing[] = $key;
+			}
+		}
+
+		return $missing;
+	}
+
+	/**
 	 * Build compatibility health summary.
 	 *
 	 * @param bool $enabled Whether plugin translations are enabled.
+	 * @param bool $scan_theme Whether to compare the known strings with the theme files.
 	 * @return array
 	 */
-	public static function build_summary($enabled = true) {
+	public static function build_summary($enabled = true, $scan_theme = false) {
+		$parent_theme = wp_get_theme(get_template());
+		self::sync_theme_version(is_object($parent_theme) ? (string) $parent_theme->get('Version') : '');
+
 		$report = self::get_report();
 		$issues = [];
 		$warnings = [];
@@ -198,6 +267,30 @@ class CYBOCOMA_Health {
 
 		if (!empty($report['unmatched_strings'])) {
 			$issues[] = __('Potential consent-related YOOtheme source strings were detected but not matched by this plugin. YOOtheme may have changed wording.', 'cybokron-consent-manager-translations-yootheme');
+
+			foreach (array_keys($report['unmatched_strings']) as $unmatched) {
+				$issues[] = sprintf(
+					/* translators: %s: YOOtheme source text. */
+					__('Not matched: "%s"', 'cybokron-consent-manager-translations-yootheme'),
+					$unmatched
+				);
+			}
+		}
+
+		if ($scan_theme && $is_yootheme) {
+			$missing = self::find_missing_source_strings(get_template_directory());
+			if ($missing === null) {
+				$warnings[] = __('The YOOtheme consent files were not found, so the source strings could not be compared.', 'cybokron-consent-manager-translations-yootheme');
+			} else {
+				foreach ($missing as $key) {
+					$issues[] = sprintf(
+						/* translators: 1: field label, 2: expected source text. */
+						__('%1$s: source text not found in YOOtheme: "%2$s"', 'cybokron-consent-manager-translations-yootheme'),
+						CYBOCOMA_Strings::get_key_label($key),
+						CYBOCOMA_Strings::get_original($key)
+					);
+				}
+			}
 		}
 
 		$status = 'healthy';
@@ -251,7 +344,8 @@ class CYBOCOMA_Health {
 			return;
 		}
 
-		self::$report['last_persisted_at'] = gmdate('c');
+		// An empty report must not delay the first real result.
+		self::$report['last_persisted_at'] = self::$report['last_checked_at'] === '' ? '' : gmdate('c');
 		update_option(self::OPTION_NAME, self::$report, false);
 		self::$dirty = false;
 	}

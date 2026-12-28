@@ -30,6 +30,11 @@ class CYBOCOMA_Updater {
 	const CRON_HOOK = 'cybocoma_updater_cron_check';
 
 	/**
+	 * Transient that rate-limits manual refreshes.
+	 */
+	const REFRESH_LOCK = 'cybocoma_updater_refresh_lock';
+
+	/**
 	 * Boot guard.
 	 *
 	 * @var bool
@@ -47,8 +52,13 @@ class CYBOCOMA_Updater {
 		}
 
 		self::$booted = true;
-		add_action('init', [__CLASS__, 'sync_schedule']);
 		add_action(self::CRON_HOOK, [__CLASS__, 'cron_check']);
+
+		// This runs during "init", so another "init" callback would be added too late.
+		// Admin and cron requests are enough to restore a missing event.
+		if (is_admin() || wp_doing_cron()) {
+			self::sync_schedule();
+		}
 	}
 
 	/**
@@ -60,7 +70,7 @@ class CYBOCOMA_Updater {
 		self::get_settings();
 		self::get_state();
 		self::sync_schedule();
-		self::check_for_updates(true);
+		self::check_for_updates(false);
 	}
 
 	/**
@@ -160,7 +170,8 @@ class CYBOCOMA_Updater {
 			'last_error' => '',
 			'last_error_at' => '',
 			'last_install_at' => '',
-			'last_installed_version' => ''
+			'last_installed_version' => '',
+			'plugin_version' => CYBOCOMA_VERSION
 		];
 	}
 
@@ -179,6 +190,7 @@ class CYBOCOMA_Updater {
 		$status = isset($state['status']) ? sanitize_key((string) $state['status']) : 'idle';
 		$allowed_status = [
 			'idle' => true,
+			'unknown' => true,
 			'up_to_date' => true,
 			'update_available' => true,
 			'error' => true,
@@ -200,7 +212,8 @@ class CYBOCOMA_Updater {
 			'last_error' => isset($state['last_error']) ? sanitize_text_field((string) $state['last_error']) : '',
 			'last_error_at' => isset($state['last_error_at']) ? sanitize_text_field((string) $state['last_error_at']) : '',
 			'last_install_at' => isset($state['last_install_at']) ? sanitize_text_field((string) $state['last_install_at']) : '',
-			'last_installed_version' => isset($state['last_installed_version']) ? sanitize_text_field((string) $state['last_installed_version']) : ''
+			'last_installed_version' => isset($state['last_installed_version']) ? sanitize_text_field((string) $state['last_installed_version']) : '',
+			'plugin_version' => isset($state['plugin_version']) ? sanitize_text_field((string) $state['plugin_version']) : ''
 		];
 	}
 
@@ -212,6 +225,11 @@ class CYBOCOMA_Updater {
 	public static function get_state() {
 		$raw = get_option(self::STATE_OPTION, []);
 		$state = self::sanitize_state($raw);
+
+		// Results collected by another plugin version no longer apply.
+		if ($state['plugin_version'] !== CYBOCOMA_VERSION) {
+			$state = self::get_default_state();
+		}
 
 		if (!is_array($raw) || $state !== $raw) {
 			update_option(self::STATE_OPTION, $state, false);
@@ -276,27 +294,30 @@ class CYBOCOMA_Updater {
 	 * @return array
 	 */
 	public static function check_for_updates($force = false) {
+		$refreshed = $force && self::refresh_core_metadata();
+		$transient = function_exists('get_site_transient') ? get_site_transient('update_plugins') : false;
+		$last_checked = is_object($transient) && !empty($transient->last_checked) ? (int) $transient->last_checked : 0;
+		$version = self::extract_item_version(self::find_update_item($transient));
+
 		$changes = [
-			'last_checked_at' => gmdate('c'),
+			'last_checked_at' => $last_checked > 0 ? gmdate('c', $last_checked) : '',
 			'last_error' => '',
-			'last_error_at' => ''
+			'last_error_at' => '',
+			'latest_version' => $version,
+			'latest_tag' => $version,
+			'update_available' => self::is_newer_version($version),
+			'status' => 'unknown'
 		];
 
-		$item = self::get_core_update_item($force);
-		$version = self::extract_item_version($item);
-		if ($version === '') {
-			$changes['latest_version'] = CYBOCOMA_VERSION;
-			$changes['latest_tag'] = CYBOCOMA_VERSION;
-			$changes['update_available'] = false;
-			$changes['status'] = 'up_to_date';
-			self::update_state($changes);
-			return self::get_admin_payload();
+		if ($version !== '') {
+			$changes['status'] = $changes['update_available'] ? 'update_available' : 'up_to_date';
+		} elseif ($refreshed) {
+			// A fresh request ran, yet there is still nothing about this plugin.
+			$changes['status'] = 'error';
+			$changes['last_error'] = __('WordPress.org returned no update data for this plugin.', 'cybokron-consent-manager-translations-yootheme');
+			$changes['last_error_at'] = gmdate('c');
 		}
 
-		$changes['latest_version'] = $version;
-		$changes['latest_tag'] = $version;
-		$changes['update_available'] = self::is_newer_version($version);
-		$changes['status'] = !empty($changes['update_available']) ? 'update_available' : 'up_to_date';
 		self::update_state($changes);
 
 		return self::get_admin_payload();
@@ -328,8 +349,8 @@ class CYBOCOMA_Updater {
 			'channel' => 'wordpress',
 			'checkInterval' => 'twicedaily',
 			'currentVersion' => CYBOCOMA_VERSION,
-			'latestVersion' => $state['latest_version'] !== '' ? $state['latest_version'] : CYBOCOMA_VERSION,
-			'latestTag' => $state['latest_tag'] !== '' ? $state['latest_tag'] : CYBOCOMA_VERSION,
+			'latestVersion' => $state['latest_version'],
+			'latestTag' => $state['latest_tag'],
 			'updateAvailable' => !empty($state['update_available']),
 			'status' => $state['status'],
 			'statusLabel' => self::get_status_label($state['status']),
@@ -351,6 +372,7 @@ class CYBOCOMA_Updater {
 		$status = sanitize_key((string) $status);
 		$labels = [
 			'idle' => __('Idle', 'cybokron-consent-manager-translations-yootheme'),
+			'unknown' => __('Unknown', 'cybokron-consent-manager-translations-yootheme'),
 			'up_to_date' => __('Up to date', 'cybokron-consent-manager-translations-yootheme'),
 			'update_available' => __('Update available', 'cybokron-consent-manager-translations-yootheme'),
 			'error' => __('Error', 'cybokron-consent-manager-translations-yootheme'),
@@ -409,35 +431,44 @@ class CYBOCOMA_Updater {
 			return;
 		}
 
+		// Core decides whether its metadata is old enough to be requested again.
+		if (function_exists('wp_update_plugins')) {
+			wp_update_plugins();
+		}
+
 		self::check_for_updates(false);
 	}
 
 	/**
-	 * Read plugin update item from WordPress core update metadata.
+	 * Request fresh update metadata from WordPress.org, at most once a minute.
 	 *
-	 * @param bool $force Force immediate core refresh.
+	 * wp_update_plugins() returns early while its data is younger than 12 hours, so
+	 * the cached data has to be cleared first.
+	 *
+	 * @return bool Whether a refresh was attempted.
+	 */
+	private static function refresh_core_metadata() {
+		if (!function_exists('wp_update_plugins') || !function_exists('wp_clean_plugins_cache') || get_transient(self::REFRESH_LOCK)) {
+			return false;
+		}
+
+		set_transient(self::REFRESH_LOCK, 1, 60);
+		wp_clean_plugins_cache(true);
+		wp_update_plugins();
+		return true;
+	}
+
+	/**
+	 * Find this plugin in WordPress core update metadata.
+	 *
+	 * @param mixed $transient Value of the "update_plugins" site transient.
 	 * @return object|array|null
 	 */
-	private static function get_core_update_item($force = false) {
-		if ($force && function_exists('wp_update_plugins')) {
-			wp_update_plugins();
-		}
-
-		if (!function_exists('get_site_transient')) {
-			return null;
-		}
-
-		$transient = get_site_transient('update_plugins');
-		if (!is_object($transient)) {
-			return null;
-		}
-
-		if (isset($transient->response) && is_array($transient->response) && isset($transient->response[CYBOCOMA_PLUGIN_BASENAME])) {
-			return $transient->response[CYBOCOMA_PLUGIN_BASENAME];
-		}
-
-		if (isset($transient->no_update) && is_array($transient->no_update) && isset($transient->no_update[CYBOCOMA_PLUGIN_BASENAME])) {
-			return $transient->no_update[CYBOCOMA_PLUGIN_BASENAME];
+	private static function find_update_item($transient) {
+		foreach (['response', 'no_update'] as $list) {
+			if (is_object($transient) && isset($transient->$list) && is_array($transient->$list) && isset($transient->$list[CYBOCOMA_PLUGIN_BASENAME])) {
+				return $transient->$list[CYBOCOMA_PLUGIN_BASENAME];
+			}
 		}
 
 		return null;
