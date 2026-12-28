@@ -2,8 +2,8 @@
 Contributors: cybokron
 Tags: yootheme, consent-manager, gdpr, cookie-consent, translation
 Requires at least: 5.0
-Tested up to: 7.0
-Stable tag: 1.5.2
+Tested up to: 7.2
+Stable tag: 1.5.3
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -45,7 +45,7 @@ English, Chinese, Spanish, French, Portuguese, Russian, Japanese, Indonesian, It
 
 1. Upload the `cybokron-consent-manager-translations-yootheme` folder to the `/wp-content/plugins/` directory
 2. Activate the plugin through the 'Plugins' menu in WordPress
-3. Go to Settings → Cybokron Consent Manager Translations for YOOtheme Pro to configure
+3. Go to Consent Translations in the admin menu to configure
 
 == Frequently Asked Questions ==
 
@@ -61,9 +61,17 @@ Yes! Simply select any language preset and modify the texts to your needs. Your 
 
 The plugin supports locale-scoped settings (for example `en_US`, `tr_TR`) so you can maintain different overrides per locale while still using shared language presets.
 
+= What happens if my language has no preset? =
+
+With the "Auto" preset, YOOtheme's own translation stays in place. Only the texts you customize for that locale are replaced. You can also select one of the 36 presets explicitly.
+
+= Can I use a percent sign in the Privacy Policy link texts? =
+
+Yes, write it as `%%`. These two texts must also contain `%s` or `%1$s` exactly once, because YOOtheme inserts the policy URL there.
+
 = How do I backup my translations? =
 
-Use the Export button to download a JSON file of your current settings. You can Import this file later to restore your translations.
+Use the Export button to download a JSON file of your current settings. You can Import this file later to restore the translations of the selected locale scope.
 
 = How does the updater panel work? =
 
@@ -83,6 +91,20 @@ Enable periodic checks from plugin settings. The plugin reads WordPress core upd
 3. Live preview, action buttons, and snapshot rollback panel
 
 == Changelog ==
+
+= 1.5.3 =
+* Security: The live preview no longer runs HTML hidden in encoded text, and it drops links with unsafe schemes. Encoded tags are rejected when settings are stored.
+* Fixed: An extra percent sign in a Privacy Policy link text could stop the front end with a PHP 8 error.
+* Fixed: Import rejected every JSON file. It now works and checks the file structure before changing any setting.
+* Fixed: The "Services" tab did not open.
+* Changed: In Auto mode, languages without a preset keep YOOtheme's own translation instead of being replaced with English.
+* Fixed: The settings a change replaces are kept as a snapshot, so the first change can be undone.
+* Fixed: Switching the locale scope or language preset asks before discarding changes.
+* Fixed: The update panel no longer shows "Up to date" without update data, and "Check Now" requests new data.
+* Fixed: Missing update-check events are scheduled again, and the health check compares all 25 source texts with the YOOtheme files.
+* Fixed: Backslashes in texts are preserved, and uninstall cleans all sites of large multisite networks.
+* Accessibility: Improved keyboard and screen reader support for dialogs, field errors and toggles.
+* Tested up to WordPress 7.2.
 
 = 1.5.2 =
 * Housekeeping: Plugin and author website links now point to https://cybokron.com.
@@ -291,6 +313,9 @@ Enable periodic checks from plugin settings. The plugin reads WordPress core upd
 * Tabbed admin interface
 
 == Upgrade Notice ==
+
+= 1.5.3 =
+Security and bugfix release: fixes script execution in the live preview, a possible front-end error caused by percent signs, JSON import and the Services tab.
 
 = 1.5.0 =
 New: 4 missing service consent strings added (OpenStreetMap, Google Maps, Vimeo, YouTube) — now fully translatable for all 36 language presets.
