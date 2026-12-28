@@ -26,20 +26,34 @@ A lightweight WordPress plugin that allows you to customize all 25 text strings 
 
 ## 📸 Screenshots
 
-### Admin Settings - Banner Tab
-![Banner Tab](assets/screenshots/01-banner-tab.jpg)
+All screenshots use demo data.
 
-### Admin Settings - Modal Tab
-![Modal Tab](assets/screenshots/02-modal-tab.jpg)
+### Settings overview
+Locale scope, language preset, global toggle, update status and compatibility health.
 
-### Admin Settings - Categories Tab
-![Categories Tab](assets/screenshots/03-categories-tab.jpg)
+![Settings overview](docs/screenshots/settings-overview.png)
 
-### Admin Settings - Buttons Tab
-![Buttons Tab](assets/screenshots/04-buttons-tab.jpg)
+### Strings editor & live preview
+Modal strings with character counters, placeholder notes and the live preview.
 
-### Frontend - Consent Popup
-![Consent Popup](assets/screenshots/05-consent-popup.jpg)
+![Strings editor and live preview](docs/screenshots/strings-editor.png)
+
+### Services tab
+Texts for the OpenStreetMap, Google Maps, Vimeo and YouTube services.
+
+![Services tab](docs/screenshots/services-tab.png)
+
+### Tools, health and snapshots
+
+| Update status & compatibility health | QA check, import/export & snapshots |
+|---|---|
+| ![Update status and compatibility health](docs/screenshots/health-check.png) | ![Tools and snapshots](docs/screenshots/snapshots-tools.png) |
+
+![Copy settings from another locale](docs/screenshots/copy-locale-modal.png)
+
+### Mobile
+
+<img src="docs/screenshots/mobile.png" alt="Settings page on a 390px wide screen" width="390">
 
 ## 🌐 Supported Languages (36 Languages)
 
