@@ -22,26 +22,16 @@ class CYBOCOMA_Translator {
 	private static $instance = null;
 
 	/**
-	 * Plugin options
+	 * Plugin options, keyed by locale
+	 *
+	 * The locale can change within a request (Polylang, switch_to_locale()).
 	 */
-	private $options = null;
+	private $options = [];
 
 	/**
-	 * Active translations (cached)
+	 * Active translation sets, keyed by locale
 	 */
-	private $translations = null;
-
-	/**
-	 * Allowed HTML tags for consent string output.
-	 */
-	private static $allowed_html = [
-		'a' => [
-			'href' => true,
-			'title' => true,
-			'target' => true,
-			'rel' => true,
-		],
-	];
+	private $translations = [];
 
 	/**
 	 * Original string to key mapping (cached)
@@ -69,14 +59,11 @@ class CYBOCOMA_Translator {
 	 * Initialize hooks
 	 */
 	private function init_hooks() {
-		// Only apply filters if enabled
-		if ($this->is_enabled()) {
-			// Main gettext filter - priority 20 to run after other plugins
-			add_filter('gettext', [$this, 'filter_gettext'], 20, 3);
-			
-			// gettext with context filter
-			add_filter('gettext_with_context', [$this, 'filter_gettext_with_context'], 20, 4);
-		}
+		// Whether translations are enabled is checked per call, because it depends on
+		// the locale and the locale may still change after this point.
+		// Priority 20 to run after other plugins.
+		add_filter('gettext', [$this, 'filter_gettext'], 20, 3);
+		add_filter('gettext_with_context', [$this, 'filter_gettext_with_context'], 20, 4);
 	}
 
 	/**
@@ -85,60 +72,72 @@ class CYBOCOMA_Translator {
 	 * @return bool
 	 */
 	public function is_enabled() {
-		$options = $this->get_options();
+		$options = $this->get_options(get_locale());
 		return isset($options['enabled']) ? (bool) $options['enabled'] : true;
 	}
 
 	/**
-	 * Get plugin options
+	 * Get plugin options for a locale
 	 *
+	 * @param string $locale WordPress locale.
 	 * @return array
 	 */
-	private function get_options() {
-		if (null === $this->options) {
-			$this->options = CYBOCOMA_Options::get_options();
+	private function get_options($locale) {
+		if (!isset($this->options[$locale])) {
+			$this->options[$locale] = CYBOCOMA_Options::get_options($locale);
 		}
-		return $this->options;
+		return $this->options[$locale];
 	}
 
 	/**
-	 * Get active translations
+	 * Get active translation set for a locale
 	 *
-	 * @return array
+	 * @param string $locale WordPress locale.
+	 * @return array {
+	 *     @type array $strings     Final strings by key.
+	 *     @type array $preset      Preset strings by key; empty when the locale has no preset.
+	 *     @type bool  $approximate Whether the preset only approximates the locale.
+	 * }
 	 */
-	private function get_translations() {
-		if (null === $this->translations) {
-			$options = $this->get_options();
+	private function get_translations($locale) {
+		if (!isset($this->translations[$locale])) {
+			$options = $this->get_options($locale);
 			$language = isset($options['language']) ? $options['language'] : 'en';
-			$custom_strings = isset($options['custom_strings']) ? $options['custom_strings'] : [];
+			$custom_strings = isset($options['custom_strings']) && is_array($options['custom_strings']) ? $options['custom_strings'] : [];
+			$approximate = false;
 
-			// Auto-detect WordPress language if set to 'auto'
+			// In auto mode a locale without a preset keeps YOOtheme's own translation.
 			if ($language === 'auto') {
-				$language = CYBOCOMA_Strings::detect_wp_language();
+				$language = (string) CYBOCOMA_Strings::match_language_from_locale($locale);
+				$approximate = CYBOCOMA_Strings::is_approximate_locale($locale);
 			}
 
-			// Start with preset translations for selected language
-			$this->translations = CYBOCOMA_Strings::get_translations($language);
+			$preset = $language === '' ? [] : CYBOCOMA_Strings::get_translations($language);
+			$strings = $preset;
 
 			// Override with any custom strings
-			if (!empty($custom_strings) && is_array($custom_strings)) {
-				foreach ($custom_strings as $key => $value) {
-					if (!empty($value)) {
-						$this->translations[$key] = $value;
-					}
+			foreach ($custom_strings as $key => $value) {
+				if (!empty($value)) {
+					$strings[$key] = $value;
 				}
 			}
 
 			/**
 			 * Filter final translation map before gettext interception.
 			 *
-			 * @param array  $translations Active translations.
-			 * @param string $language Active language code.
-			 * @param array  $options Plugin options for current locale.
+			 * @param array  $strings  Active translations. Holds only custom strings when no preset matches the locale.
+			 * @param string $language Active language code. Empty string when no preset matches the locale.
+			 * @param array  $options  Plugin options for current locale.
 			 */
-			$this->translations = apply_filters('cybocoma_translations', $this->translations, $language, $options);
+			$strings = apply_filters('cybocoma_translations', $strings, $language, $options);
+
+			$this->translations[$locale] = [
+				'strings' => is_array($strings) ? $strings : [],
+				'preset' => $preset,
+				'approximate' => $approximate
+			];
 		}
-		return $this->translations;
+		return $this->translations[$locale];
 	}
 
 	/**
@@ -172,24 +171,66 @@ class CYBOCOMA_Translator {
 			return $translated;
 		}
 
+		if (!$this->is_enabled()) {
+			return $translated;
+		}
+
 		// Get key for this original string
 		$map = $this->get_original_to_key_map();
-		
+
 		if (!isset($map[$original])) {
 			CYBOCOMA_Health::record_unmatched($original);
 			return $translated;
 		}
 
 		$key = $map[$original];
-		$translations = $this->get_translations();
+		$set = $this->get_translations(get_locale());
 		CYBOCOMA_Health::record_match();
 
-		// Return custom translation if exists
-		if (isset($translations[$key]) && !empty($translations[$key])) {
-			return wp_kses($translations[$key], self::$allowed_html);
+		if (empty($set['strings'][$key])) {
+			return $translated;
 		}
 
-		return $translated;
+		$value = $this->prepare_output($key, $set['strings'][$key]);
+		$preset = $this->prepare_output($key, isset($set['preset'][$key]) ? $set['preset'][$key] : '');
+
+		// An unusable override falls back to the preset, then to YOOtheme.
+		if ($value === '') {
+			$value = $preset;
+		}
+
+		if ($value === '') {
+			return $translated;
+		}
+
+		// An approximate preset must not replace a real YOOtheme translation.
+		if ($set['approximate'] && $value === $preset && $translated !== $original) {
+			return $translated;
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Sanitize a string for output
+	 *
+	 * @param string $key String key.
+	 * @param mixed  $value Raw value.
+	 * @return string Safe value, or an empty string when it cannot be used.
+	 */
+	private function prepare_output($key, $value) {
+		if (!is_scalar($value) || empty($value)) {
+			return '';
+		}
+
+		$value = wp_kses((string) $value, CYBOCOMA_Strings::get_allowed_html());
+
+		// YOOtheme passes link strings to sprintf(); a stray "%" is fatal on PHP 8.
+		if (CYBOCOMA_Strings::has_placeholder($key) && !CYBOCOMA_Strings::is_valid_link_format($value)) {
+			return '';
+		}
+
+		return $value;
 	}
 
 	/**
@@ -215,8 +256,8 @@ class CYBOCOMA_Translator {
 	 * Clear cached data (call after saving options)
 	 */
 	public function clear_cache() {
-		$this->options = null;
-		$this->translations = null;
+		$this->options = [];
+		$this->translations = [];
 		$this->original_to_key = null;
 	}
 
@@ -226,7 +267,7 @@ class CYBOCOMA_Translator {
 	 * @return string
 	 */
 	public function get_active_language() {
-		$options = $this->get_options();
+		$options = $this->get_options(get_locale());
 		return isset($options['language']) ? $options['language'] : 'en';
 	}
 }
