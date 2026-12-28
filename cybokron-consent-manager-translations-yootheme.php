@@ -3,7 +3,7 @@
  * Plugin Name: Cybokron Consent Manager Translations for YOOtheme Pro
  * Plugin URI: https://cybokron.com
  * Description: Easily translate YOOtheme Pro 5 Consent Manager texts from the WordPress admin panel. Includes presets for 36 languages.
- * Version: 1.5.3
+ * Version: 1.6.0
  * Author: Ercan ATAY
  * Author URI: https://cybokron.com
  * License: GPL v2 or later
@@ -20,7 +20,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Plugin constants
-define('CYBOCOMA_VERSION', '1.5.3');
+define('CYBOCOMA_VERSION', '1.6.0');
 define('CYBOCOMA_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('CYBOCOMA_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('CYBOCOMA_PLUGIN_BASENAME', plugin_basename(__FILE__));

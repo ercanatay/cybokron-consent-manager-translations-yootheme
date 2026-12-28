@@ -110,6 +110,7 @@ class CYBOCOMA_Admin {
 		wp_localize_script('cybocoma-admin-script', 'cybocomaAdmin', [
 			'ajaxUrl' => admin_url('admin-ajax.php'),
 			'nonce' => wp_create_nonce('cybocoma_admin_nonce'),
+			'rtlLanguages' => CYBOCOMA_Strings::get_rtl_languages(),
 			'strings' => [
 				'saving' => __('Saving...', 'cybokron-consent-manager-translations-yootheme'),
 				'saved' => __('Settings saved successfully!', 'cybokron-consent-manager-translations-yootheme'),
@@ -141,6 +142,15 @@ class CYBOCOMA_Admin {
 				'selectSourceLocale' => __('Select a source locale first.', 'cybokron-consent-manager-translations-yootheme'),
 				'confirmLanguage' => __('Loading a language preset replaces the customized texts in this form. Continue?', 'cybokron-consent-manager-translations-yootheme'),
 				'confirmScope' => __('You have unsaved changes. Switch the locale scope and discard them?', 'cybokron-consent-manager-translations-yootheme'),
+				'titleScope' => __('Settings Locale Scope', 'cybokron-consent-manager-translations-yootheme'),
+				'titleLanguage' => __('Language Preset', 'cybokron-consent-manager-translations-yootheme'),
+				'titleImport' => __('Import Settings', 'cybokron-consent-manager-translations-yootheme'),
+				'actionReset' => __('Reset to Default', 'cybokron-consent-manager-translations-yootheme'),
+				'actionCopy' => __('Copy Settings', 'cybokron-consent-manager-translations-yootheme'),
+				'actionImport' => __('Import', 'cybokron-consent-manager-translations-yootheme'),
+				'actionContinue' => __('Continue', 'cybokron-consent-manager-translations-yootheme'),
+				'actionDiscard' => __('Discard changes', 'cybokron-consent-manager-translations-yootheme'),
+				'invalidFileType' => __('Invalid file type. Only JSON files are allowed.', 'cybokron-consent-manager-translations-yootheme'),
 				'issues' => __('Issues', 'cybokron-consent-manager-translations-yootheme'),
 				'warnings' => __('Warnings', 'cybokron-consent-manager-translations-yootheme'),
 				'noQualityIssues' => __('No quality issues found.', 'cybokron-consent-manager-translations-yootheme'),
@@ -565,6 +575,7 @@ class CYBOCOMA_Admin {
 			$snapshot_summaries[] = [
 				'id' => $snapshot['id'],
 				'label' => $snapshot['label'],
+				'title' => CYBOCOMA_Options::get_snapshot_title($snapshot['label']),
 				'created_at' => $snapshot['created_at']
 			];
 		}
@@ -880,6 +891,7 @@ class CYBOCOMA_Admin {
 			$summary[] = [
 				'id' => $snapshot['id'],
 				'label' => $snapshot['label'],
+				'title' => CYBOCOMA_Options::get_snapshot_title($snapshot['label']),
 				'created_at' => $snapshot['created_at']
 			];
 		}

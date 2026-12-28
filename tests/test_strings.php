@@ -90,4 +90,9 @@ foreach ($locales as $locale => $expected) {
 check_same('admin reference language for unmatched locales', 'en', CYBOCOMA_Strings::detect_language_from_locale('ca'));
 check('unmatched locales are labelled', strpos(CYBOCOMA_Strings::get_locale_label('ca'), 'English') === false);
 
+foreach (CYBOCOMA_Strings::get_languages() as $code => $name) {
+	$is_rtl = preg_match('/[\x{0590}-\x{08FF}]/u', $name) === 1;
+	check_same("direction of $code", $is_rtl, CYBOCOMA_Strings::is_rtl_language($code));
+}
+
 finish_tests();

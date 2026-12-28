@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Only the latest release receives security fixes. The current release is **1.5.3**.
+Only the latest release receives security fixes. The current release is **1.6.0**.
 
 ## Reporting a Vulnerability
 

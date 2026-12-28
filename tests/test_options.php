@@ -41,4 +41,8 @@ check('the site locale is always valid', CYBOCOMA_Options::is_valid_locale(Test_
 Test_State::$write_fails = true;
 check_same('a failed write is reported', null, CYBOCOMA_Options::update_options(['language' => 'fr'], 'fr_FR'));
 
+// Snapshot labels are stored as keys and shown as text.
+check_same('known snapshot title', 'Manual save', CYBOCOMA_Options::get_snapshot_title('manual_save'));
+check_same('unknown snapshot title', 'Old label', CYBOCOMA_Options::get_snapshot_title('old_label'));
+
 finish_tests();
