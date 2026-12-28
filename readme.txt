@@ -3,7 +3,7 @@ Contributors: cybokron
 Tags: yootheme, consent-manager, gdpr, cookie-consent, translation
 Requires at least: 5.0
 Tested up to: 7.2
-Stable tag: 1.6.0
+Stable tag: 1.6.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -91,6 +91,10 @@ Enable periodic checks from plugin settings. The plugin reads WordPress core upd
 3. Live preview, action buttons, and snapshot rollback panel
 
 == Changelog ==
+
+= 1.6.1 =
+* Accessibility: Fixed: The primary button in the live preview (Accept / Accept all) stays readable while its text field is focused. The primary background is now kept and the focus outline is shown (contrast 15.89:1 light, 13.95:1 dark).
+* Docs: README screenshots refreshed for the 1.6.0 design.
 
 = 1.6.0 =
 * New: Redesigned settings screen. The original text, your translation and the live preview are next to each other, and saving stays in reach at the bottom of the window.

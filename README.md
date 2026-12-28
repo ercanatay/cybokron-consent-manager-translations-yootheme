@@ -1,6 +1,6 @@
 # Cybokron Consent Manager Translations for YOOtheme Pro
 
-[![WordPress Plugin Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](https://github.com/ercanatay/cybokron-consent-manager-translations-yootheme)
+[![WordPress Plugin Version](https://img.shields.io/badge/version-1.6.1-blue.svg)](https://github.com/ercanatay/cybokron-consent-manager-translations-yootheme)
 [![WordPress Tested](https://img.shields.io/badge/WordPress-5.0--7.2-green.svg)](https://wordpress.org)
 [![PHP Version](https://img.shields.io/badge/PHP-7.4%2B-purple.svg)](https://php.net)
 [![License](https://img.shields.io/badge/license-GPL--2.0%2B-red.svg)](https://www.gnu.org/licenses/gpl-2.0.html)
@@ -318,6 +318,10 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 3. Run the tests described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 📝 Changelog
+
+### 1.6.1 (2026-12-28)
+- **Accessibility / Fixed**: The primary button in the live preview (**Accept** / **Accept all**) stays readable while its text field is focused. The background override was removed, so the primary background is kept and the focus outline is shown (contrast 15.89:1 light, 13.95:1 dark)
+- **Docs**: README screenshots refreshed for the 1.6.0 design
 
 ### 1.6.0 (2026-12-28)
 - **New**: Redesigned settings screen. The original text, the translation and the live preview are next to each other, the save bar stays at the bottom of the window, and health, data and update status are three cards below the editor
