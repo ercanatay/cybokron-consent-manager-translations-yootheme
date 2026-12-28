@@ -33,8 +33,27 @@
     var state = {
         initialHash: '',
         isDirty: false,
-        isSearching: false
+        isSearching: false,
+        language: '',
+        scopeRequest: 0
     };
+
+    var modalTrigger = null;
+
+    /**
+     * Get a localized string, with an English fallback.
+     */
+    function text(key, fallback) {
+        return (cybocomaAdmin.strings && cybocomaAdmin.strings[key]) || fallback;
+    }
+
+    /**
+     * Get the server message of a failed AJAX request.
+     */
+    function requestErrorMessage(xhr) {
+        var data = xhr && xhr.responseJSON && xhr.responseJSON.data;
+        return (data && data.message) || cybocomaAdmin.strings.error;
+    }
 
     function init() {
         bindEvents();
@@ -89,10 +108,20 @@
 
         $scopeSelect.on('change', function() {
             var locale = $(this).val();
+            if (state.isDirty && !window.confirm(text('confirmScope', 'You have unsaved changes. Switch the locale scope and discard them?'))) {
+                $scopeSelect.val(getScopeLocale());
+                return;
+            }
+
             loadScope(locale);
         });
 
         $languageSelect.on('change', function() {
+            if (countCustomized().customized > 0 && !window.confirm(text('confirmLanguage', 'Loading a language preset replaces the customized texts in this form. Continue?'))) {
+                $languageSelect.val(state.language);
+                return;
+            }
+
             loadLanguagePreset($(this).val());
         });
 
@@ -147,7 +176,7 @@
 
         $('#cybocoma-import-form').on('submit', function(e) {
             e.preventDefault();
-            importSettings();
+            importSettings(false);
         });
 
         $('#cybocoma-import-file').on('change', function() {
@@ -166,6 +195,8 @@
             filterStrings('');
             $searchInput.focus();
         });
+
+        $(document).on('keydown', handleModalKeydown);
 
         $(document).on('keydown', function(e) {
             if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.keyCode === 83)) {
@@ -233,7 +264,9 @@
     }
 
     function switchTab(tabId) {
-        var validTabs = ['banner', 'modal', 'categories', 'buttons'];
+        var validTabs = $tabs.map(function() {
+            return $(this).data('tab');
+        }).get();
         if (validTabs.indexOf(tabId) === -1) {
             tabId = 'banner';
         }
@@ -281,6 +314,7 @@
     function captureInitialState() {
         state.initialHash = serializeFormState();
         state.isDirty = false;
+        state.language = $languageSelect.val();
     }
 
     function markDirtyIfNeeded() {
@@ -312,38 +346,74 @@
         }
 
         if (key === 'banner_link' || key === 'modal_content_link') {
-            var htmlValue = (value || '').replace(/%1\$s|%s/g, '#');
-            $targets.html(sanitizeAnchorHtml(htmlValue));
+            var htmlValue = (value || '').replace(/%%|%1\$s|%s/g, function(token) {
+                return token === '%%' ? '%' : '#';
+            });
+            $targets.each(function() {
+                $(this).empty().append(buildLinkPreview(htmlValue));
+            });
             return;
         }
 
         $targets.text(value || '');
     }
 
-    function sanitizeAnchorHtml(html) {
-        var $container = $('<div>');
-        var $temp = $('<div>').html(html);
+    /**
+     * Build preview nodes from a privacy link string.
+     *
+     * DOMParser returns an inert document: it runs no scripts and loads no images.
+     * Only text and rebuilt links leave it, so no markup from the value reaches the page.
+     */
+    function buildLinkPreview(html) {
+        var fragment = document.createDocumentFragment();
+        var parsed = new DOMParser().parseFromString(html, 'text/html');
 
-        $temp.contents().each(function() {
-            if (this.nodeType === 3) {
-                $container.append(document.createTextNode(this.nodeValue));
-            } else if (this.nodeType === 1 && this.nodeName === 'A') {
-                var $a = $('<a>');
-                var href = $(this).attr('href');
-                if (href) {
-                    $a.attr('href', href);
+        Array.prototype.forEach.call(parsed.body.childNodes, function(node) {
+            if (node.nodeType === 3) {
+                fragment.appendChild(document.createTextNode(node.nodeValue));
+            } else if (node.nodeType === 1 && node.nodeName === 'A') {
+                var link = document.createElement('a');
+                var href = node.getAttribute('href');
+                var title = node.getAttribute('title');
+                if (href && isSafeHref(href)) {
+                    link.setAttribute('href', href);
                 }
-                var title = $(this).attr('title');
                 if (title) {
-                    $a.attr('title', title);
+                    link.setAttribute('title', title);
                 }
-                $a.attr('rel', 'noopener noreferrer');
-                $a.text($(this).text());
-                $container.append($a);
+                link.setAttribute('rel', 'noopener noreferrer');
+                link.textContent = node.textContent;
+                fragment.appendChild(link);
             }
         });
 
-        return $container.html();
+        return fragment;
+    }
+
+    /**
+     * Allow http(s), mailto, fragment and relative addresses only.
+     */
+    function isSafeHref(href) {
+        // Browsers ignore control characters and spaces while reading the scheme.
+        var normalized = String(href).replace(/[\u0000-\u0020\u007f-\u00a0]/g, '');
+        var scheme = normalized.match(/^([^\/?#:]*):/);
+        return !scheme || /^(https?|mailto)$/i.test(scheme[1]);
+    }
+
+    /**
+     * Same rule as CYBOCOMA_Strings::is_valid_link_format().
+     */
+    function isValidLinkFormat(value) {
+        var withoutLiterals = value.replace(/%%/g, '');
+        var placeholders = withoutLiterals.match(/%(?:1\$)?s/g) || [];
+        return placeholders.length === 1 && withoutLiterals.replace(placeholders[0], '').indexOf('%') === -1;
+    }
+
+    /**
+     * Detect tags written as character references, such as "&lt;img&gt;".
+     */
+    function hasEncodedHtml(value) {
+        return /(?:&lt;?|&#0*60;?|&#x0*3c;?)[a-z\/!?]/i.test(value.replace(/&(?:amp|#0*38|#x0*26);?/gi, '&').replace(/&(?:amp;?)+/gi, '&'));
     }
 
     function validateAllFields() {
@@ -359,39 +429,38 @@
         }
 
         var value = ($input.val() || '').trim();
-        var preset = ($input.attr('data-preset') || '').trim();
         var originalLength = parseInt($input.attr('data-original-length'), 10) || 0;
         var issues = [];
         var warnings = [];
 
         if ((key === 'banner_link' || key === 'modal_content_link') && value !== '') {
-            if (value.indexOf('%s') === -1 && value.indexOf('%1$s') === -1) {
-                issues.push('Missing required placeholder (%s or %1$s).');
+            if (!isValidLinkFormat(value)) {
+                issues.push(text('fieldPlaceholder', 'Use %s or %1$s exactly once. Write a literal percent sign as %%.'));
             }
+        }
+
+        if (hasEncodedHtml(value)) {
+            issues.push(text('fieldEncodedHtml', 'Encoded HTML tags are not allowed.'));
         }
 
         if (value !== '' && value.indexOf('<a ') !== -1) {
             var openCount = (value.match(/<a\s/gi) || []).length;
             var closeCount = (value.match(/<\/a>/gi) || []).length;
             if (openCount !== closeCount) {
-                warnings.push('Anchor HTML may be unbalanced.');
+                warnings.push(text('fieldUnbalanced', 'Anchor HTML may be unbalanced.'));
             }
         }
 
         if (originalLength > 40 && value.length > 0) {
             var ratio = value.length / originalLength;
             if (ratio > 1.8) {
-                warnings.push('Text is much longer than the original and may overflow.');
+                warnings.push(text('fieldTooLong', 'Text is much longer than the original and may overflow.'));
             }
-        }
-
-        if (preset && value && preset.toLowerCase() === value.toLowerCase()) {
-            warnings.push('Value equals preset (no override needed).');
         }
 
         var $feedback = $('.cybocoma-inline-feedback[data-key="' + key + '"]');
         $feedback.removeClass('cybocoma-inline-error cybocoma-inline-warning').empty();
-        $input.removeClass('cybocoma-field-error cybocoma-field-warning');
+        $input.removeClass('cybocoma-field-error cybocoma-field-warning').attr('aria-invalid', issues.length ? 'true' : 'false');
 
         if (issues.length) {
             $feedback.addClass('cybocoma-inline-error').text(issues[0]);
@@ -417,14 +486,14 @@
         var value = $input.val() || '';
         var preset = $input.attr('data-preset') || '';
         var originalLength = parseInt($input.attr('data-original-length'), 10) || 0;
-        var parts = [value.length + ' chars'];
+        var parts = [text('metricChars', '{count} chars').replace('{count}', String(value.length))];
 
         if (originalLength > 0) {
-            parts.push('orig ' + originalLength);
+            parts.push(text('metricOriginal', 'orig {count}').replace('{count}', String(originalLength)));
         }
 
         if (preset.length > 0 && value !== preset) {
-            parts.push('customized');
+            parts.push(text('metricCustomized', 'customized'));
         }
 
         $('.cybocoma-field-metrics[data-key="' + key + '"]').text(parts.join(' | '));
@@ -469,8 +538,8 @@
                     showMessage((response.data && response.data.message) || cybocomaAdmin.strings.error, 'error');
                 }
             },
-            error: function() {
-                showMessage(cybocomaAdmin.strings.error, 'error');
+            error: function(xhr) {
+                showMessage(requestErrorMessage(xhr), 'error');
             },
             complete: function() {
                 $btn.prop('disabled', false).html(originalText);
@@ -501,8 +570,8 @@
                     showMessage((response.data && response.data.message) || cybocomaAdmin.strings.error, 'error');
                 }
             },
-            error: function() {
-                showMessage(cybocomaAdmin.strings.error, 'error');
+            error: function(xhr) {
+                showMessage(requestErrorMessage(xhr), 'error');
             },
             complete: function() {
                 $btn.prop('disabled', false).html(originalText);
@@ -535,25 +604,74 @@
                     showMessage((response.data && response.data.message) || cybocomaAdmin.strings.error, 'error');
                 }
             },
-            error: function() {
-                showMessage(cybocomaAdmin.strings.error, 'error');
+            error: function(xhr) {
+                showMessage(requestErrorMessage(xhr), 'error');
             }
         });
     }
 
-    function showImportModal() {
-        $modal.addClass('show');
+    function openModal($overlay) {
+        modalTrigger = document.activeElement;
+        $overlay.addClass('show');
         $('body').css('overflow', 'hidden');
+        getFocusable($overlay).first().trigger('focus');
+    }
+
+    function closeModal($overlay) {
+        if (!$overlay.hasClass('show')) {
+            return;
+        }
+
+        $overlay.removeClass('show');
+        $('body').css('overflow', '');
+        if (modalTrigger) {
+            modalTrigger.focus();
+            modalTrigger = null;
+        }
+    }
+
+    function getFocusable($overlay) {
+        return $overlay.find('input, select, button').not(':disabled');
+    }
+
+    /**
+     * Close the open dialog with Escape and keep Tab inside it.
+     */
+    function handleModalKeydown(e) {
+        var $overlay = $('.cybocoma-modal-overlay.show');
+        if (!$overlay.length) {
+            return;
+        }
+
+        if (e.key === 'Escape') {
+            hideImportModal();
+            hideCopyLocaleModal();
+            return;
+        }
+
+        if (e.key !== 'Tab') {
+            return;
+        }
+
+        var $focusable = getFocusable($overlay);
+        var edge = e.shiftKey ? $focusable.get(0) : $focusable.get(-1);
+        if (document.activeElement === edge || !$overlay[0].contains(document.activeElement)) {
+            e.preventDefault();
+            $focusable.get(e.shiftKey ? -1 : 0).focus();
+        }
+    }
+
+    function showImportModal() {
+        openModal($modal);
     }
 
     function hideImportModal() {
-        $modal.removeClass('show');
-        $('body').css('overflow', '');
+        closeModal($modal);
         $('#cybocoma-import-file').val('');
         $('.cybocoma-file-name').hide();
     }
 
-    function importSettings() {
+    function importSettings(confirmLocale) {
         var fileInput = $('#cybocoma-import-file')[0];
 
         if (!fileInput.files || !fileInput.files[0]) {
@@ -577,6 +695,11 @@
         formData.append('nonce', cybocomaAdmin.nonce);
         formData.append('settings_locale', getScopeLocale());
         formData.append('import_file', file);
+        if (confirmLocale) {
+            formData.append('confirm_locale', '1');
+        }
+
+        var retryConfirmed = false;
 
         $.ajax({
             url: cybocomaAdmin.ajaxUrl,
@@ -590,15 +713,20 @@
                     applyScopePayload(response.data.scope, false);
                     showMessage(response.data.message || cybocomaAdmin.strings.importSuccess, 'success');
                     captureInitialState();
+                } else if (response.data && response.data.code === 'locale_mismatch' && !confirmLocale) {
+                    retryConfirmed = window.confirm(response.data.message);
                 } else {
                     showMessage((response.data && response.data.message) || cybocomaAdmin.strings.error, 'error');
                 }
             },
-            error: function() {
-                showMessage(cybocomaAdmin.strings.error, 'error');
+            error: function(xhr) {
+                showMessage(requestErrorMessage(xhr), 'error');
             },
             complete: function() {
                 $btn.prop('disabled', false).html(originalText);
+                if (retryConfirmed) {
+                    importSettings(true);
+                }
             }
         });
     }
@@ -623,18 +751,35 @@
                         }
                     });
 
+                    state.language = language;
                     refreshAllUiState();
                     markDirtyIfNeeded();
                     showMessage(cybocomaAdmin.strings.languageLoaded, 'success');
+                } else {
+                    $languageSelect.val(state.language);
+                    showMessage((response.data && response.data.message) || cybocomaAdmin.strings.error, 'error');
                 }
             },
-            error: function() {
-                showMessage(cybocomaAdmin.strings.error, 'error');
+            error: function(xhr) {
+                $languageSelect.val(state.language);
+                showMessage(requestErrorMessage(xhr), 'error');
             }
         });
     }
 
     function loadScope(scopeLocale) {
+        // Only the latest request may change the form; saving waits until it is done.
+        var requestId = ++state.scopeRequest;
+        var isCurrent = function() {
+            return requestId === state.scopeRequest;
+        };
+        var fail = function(message) {
+            $scopeSelect.val(getScopeLocale());
+            showMessage(message, 'error');
+        };
+
+        $saveBtn.prop('disabled', true);
+
         $.ajax({
             url: cybocomaAdmin.ajaxUrl,
             type: 'POST',
@@ -644,16 +789,27 @@
                 settings_locale: scopeLocale
             },
             success: function(response) {
+                if (!isCurrent()) {
+                    return;
+                }
+
                 if (response.success && response.data && response.data.scope) {
                     applyScopePayload(response.data.scope, true);
                     showMessage(cybocomaAdmin.strings.scopeLoaded, 'success');
                     captureInitialState();
                 } else {
-                    showMessage((response.data && response.data.message) || cybocomaAdmin.strings.error, 'error');
+                    fail((response.data && response.data.message) || cybocomaAdmin.strings.error);
                 }
             },
-            error: function() {
-                showMessage(cybocomaAdmin.strings.error, 'error');
+            error: function(xhr) {
+                if (isCurrent()) {
+                    fail(requestErrorMessage(xhr));
+                }
+            },
+            complete: function() {
+                if (isCurrent()) {
+                    $saveBtn.prop('disabled', false);
+                }
             }
         });
     }
@@ -724,11 +880,11 @@
 
         $('#cybocoma-update-channel-enabled').prop('checked', !!updater.enabled);
         $('#cybocoma-updater-current-version').text(updater.currentVersion || '');
-        $('#cybocoma-updater-latest-version').text(updater.latestVersion || 'Unknown');
+        $('#cybocoma-updater-latest-version').text(updater.latestVersion || text('unknown', 'Unknown'));
         $('#cybocoma-updater-last-check').text(formatIsoDate(updater.lastCheckedAt));
         $('#cybocoma-updater-status').text(formatUpdaterStatus(updater.status, !!updater.updateAvailable, updater.statusLabel));
         $('#cybocoma-updater-last-install').text(formatIsoDate(updater.lastInstallAt));
-        $('#cybocoma-updater-last-error').text(updater.lastError || 'None');
+        $('#cybocoma-updater-last-error').text(updater.lastError || text('none', 'None'));
     }
 
     function formatUpdaterStatus(status, updateAvailable, statusLabel) {
@@ -738,6 +894,7 @@
 
         var map = {
             idle: 'Idle',
+            unknown: 'Unknown',
             up_to_date: 'Up to date',
             update_available: 'Update available',
             error: 'Error',
@@ -756,7 +913,7 @@
 
     function formatIsoDate(value) {
         if (!value) {
-            return 'Never';
+            return text('never', 'Never');
         }
 
         var date = new Date(value);
@@ -817,8 +974,8 @@
                     showMessage((response.data && response.data.message) || cybocomaAdmin.strings.error, 'error');
                 }
             },
-            error: function() {
-                showMessage(cybocomaAdmin.strings.error, 'error');
+            error: function(xhr) {
+                showMessage(requestErrorMessage(xhr), 'error');
             }
         });
     }
@@ -850,8 +1007,8 @@
                     showMessage((response.data && response.data.message) || cybocomaAdmin.strings.error, 'error');
                 }
             },
-            error: function() {
-                showMessage(cybocomaAdmin.strings.error, 'error');
+            error: function(xhr) {
+                showMessage(requestErrorMessage(xhr), 'error');
             },
             complete: function() {
                 $checkUpdateBtn.prop('disabled', false).html(originalText);
@@ -886,8 +1043,8 @@
                     showMessage((response.data && response.data.message) || cybocomaAdmin.strings.error, 'error');
                 }
             },
-            error: function() {
-                showMessage(cybocomaAdmin.strings.error, 'error');
+            error: function(xhr) {
+                showMessage(requestErrorMessage(xhr), 'error');
             },
             complete: function() {
                 $qualityBtn.prop('disabled', false).html(originalText);
@@ -903,7 +1060,7 @@
 
         var html = [];
         if (Array.isArray(quality.issues) && quality.issues.length) {
-            html.push('<strong>Issues</strong><ul>');
+            html.push('<strong>' + escapeHtml(text('issues', 'Issues')) + '</strong><ul>');
             quality.issues.forEach(function(issue) {
                 html.push('<li>' + escapeHtml(issue) + '</li>');
             });
@@ -911,7 +1068,7 @@
         }
 
         if (Array.isArray(quality.warnings) && quality.warnings.length) {
-            html.push('<strong>Warnings</strong><ul>');
+            html.push('<strong>' + escapeHtml(text('warnings', 'Warnings')) + '</strong><ul>');
             quality.warnings.forEach(function(warning) {
                 html.push('<li>' + escapeHtml(warning) + '</li>');
             });
@@ -919,7 +1076,7 @@
         }
 
         if (!html.length) {
-            html.push('<p>No quality issues found.</p>');
+            html.push('<p>' + escapeHtml(text('noQualityIssues', 'No quality issues found.')) + '</p>');
         }
 
         $qualityReport
@@ -948,8 +1105,8 @@
                     showMessage((response.data && response.data.message) || cybocomaAdmin.strings.error, 'error');
                 }
             },
-            error: function() {
-                showMessage(cybocomaAdmin.strings.error, 'error');
+            error: function(xhr) {
+                showMessage(requestErrorMessage(xhr), 'error');
             },
             complete: function() {
                 $healthBtn.prop('disabled', false).html(originalText);
@@ -982,7 +1139,7 @@
         }
 
         if (!items.length) {
-            items.push('<li class="cybocoma-health-ok">No compatibility issues reported.</li>');
+            items.push('<li class="cybocoma-health-ok">' + escapeHtml(text('noHealthIssues', 'No compatibility issues reported.')) + '</li>');
         }
 
         $list.html(items.join(''));
@@ -1032,13 +1189,11 @@
     }
 
     function showCopyLocaleModal() {
-        $copyLocaleModal.addClass('show');
-        $('body').css('overflow', 'hidden');
+        openModal($copyLocaleModal);
     }
 
     function hideCopyLocaleModal() {
-        $copyLocaleModal.removeClass('show');
-        $('body').css('overflow', '');
+        closeModal($copyLocaleModal);
         $('#cybocoma-copy-source-locale').val('');
     }
 
@@ -1077,8 +1232,8 @@
                     showMessage((response.data && response.data.message) || cybocomaAdmin.strings.error, 'error');
                 }
             },
-            error: function() {
-                showMessage(cybocomaAdmin.strings.error, 'error');
+            error: function(xhr) {
+                showMessage(requestErrorMessage(xhr), 'error');
             },
             complete: function() {
                 $btn.prop('disabled', false).html(originalText);
@@ -1086,7 +1241,7 @@
         });
     }
 
-    function updateStatisticsBar() {
+    function countCustomized() {
         var total = 0;
         var customized = 0;
 
@@ -1099,6 +1254,13 @@
             }
         });
 
+        return { total: total, customized: customized };
+    }
+
+    function updateStatisticsBar() {
+        var counts = countCustomized();
+        var total = counts.total;
+        var customized = counts.customized;
         var percent = total > 0 ? Math.round((customized / total) * 100) : 0;
         var summaryTemplate = (cybocomaAdmin.strings && cybocomaAdmin.strings.statsSummary) ? cybocomaAdmin.strings.statsSummary : '{customized}/{total} customized ({percent}%)';
         var summaryText = summaryTemplate

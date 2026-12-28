@@ -20,6 +20,11 @@ class CYBOCOMA_Options {
 	const MAX_SNAPSHOTS = 20;
 
 	/**
+	 * Maximum length of a locale code accepted from requests.
+	 */
+	const MAX_LOCALE_LENGTH = 20;
+
+	/**
 	 * Cache group used for expensive option scans.
 	 */
 	const CACHE_GROUP = 'cybocoma_options';
@@ -43,6 +48,29 @@ class CYBOCOMA_Options {
 		}
 
 		return $locale;
+	}
+
+	/**
+	 * Check whether a requested locale can be used as a settings scope.
+	 *
+	 * Option names are limited to 191 characters, and every scope creates its own
+	 * options, so arbitrary values must not reach storage.
+	 *
+	 * @param string $locale Locale value.
+	 * @return bool
+	 */
+	public static function is_valid_locale($locale) {
+		if (!is_string($locale) || $locale === '') {
+			return false;
+		}
+
+		// The site locale is always usable, whatever its format.
+		if (self::normalize_locale($locale) === self::normalize_locale(get_locale())) {
+			return true;
+		}
+
+		return strlen($locale) <= self::MAX_LOCALE_LENGTH
+			&& preg_match('/^[a-z]{2,3}(?:[_-][a-z0-9]+)*$/iD', $locale) === 1;
 	}
 
 	/**
@@ -99,15 +127,6 @@ class CYBOCOMA_Options {
 		$language = isset($options['language']) && is_scalar($options['language']) ? sanitize_text_field((string) $options['language']) : 'auto';
 		$language = CYBOCOMA_Strings::is_valid_language($language) ? $language : 'auto';
 
-		static $allowed_html = [
-			'a' => [
-				'href' => true,
-				'title' => true,
-				'target' => true,
-				'rel' => true,
-			],
-		];
-
 		$custom_strings = [];
 		if (isset($options['custom_strings']) && is_array($options['custom_strings'])) {
 			$valid_keys = CYBOCOMA_Strings::get_string_keys();
@@ -116,7 +135,7 @@ class CYBOCOMA_Options {
 					continue;
 				}
 
-				$value = wp_kses((string) $value, $allowed_html);
+				$value = wp_kses((string) $value, CYBOCOMA_Strings::get_allowed_html());
 				if ($value !== '') {
 					$custom_strings[$key] = $value;
 				}
@@ -160,15 +179,27 @@ class CYBOCOMA_Options {
 	/**
 	 * Update options for locale and create snapshot.
 	 *
+	 * The state being replaced is kept as a "before_change" snapshot unless the
+	 * newest snapshot already holds it.
+	 *
 	 * @param array  $options Options payload.
 	 * @param string $locale Locale value.
 	 * @param string $label Snapshot label.
-	 * @return array
+	 * @return array|null Stored options, or null when the database write failed.
 	 */
 	public static function update_options($options, $locale = '', $label = 'manual_save') {
 		$sanitized = self::sanitize_options($options);
 		$option_name = self::get_option_name($locale);
-		update_option($option_name, $sanitized);
+
+		if (is_array(get_option($option_name, null)) || is_array(get_option(CYBOCOMA_OPTION_NAME, null))) {
+			self::append_snapshot(self::get_options($locale), $locale, 'before_change');
+		}
+
+		// update_option() also returns false when the value is unchanged.
+		if (!update_option($option_name, $sanitized) && get_option($option_name, null) !== $sanitized) {
+			return null;
+		}
+
 		wp_cache_delete('all_locale_options', self::CACHE_GROUP);
 
 		self::append_snapshot($sanitized, $locale, $label);
@@ -188,7 +219,21 @@ class CYBOCOMA_Options {
 	}
 
 	/**
-	 * Append snapshot entry.
+	 * Check whether two sanitized option payloads hold the same settings.
+	 *
+	 * @param array $left First payload.
+	 * @param array $right Second payload.
+	 * @return bool
+	 */
+	private static function is_same_content($left, $right) {
+		unset($left['updated_at'], $right['updated_at']);
+		ksort($left['custom_strings']);
+		ksort($right['custom_strings']);
+		return $left === $right;
+	}
+
+	/**
+	 * Append snapshot entry. Skipped when the newest snapshot has the same content.
 	 *
 	 * @param array  $options Options payload.
 	 * @param string $locale Locale value.
@@ -203,11 +248,17 @@ class CYBOCOMA_Options {
 			$snapshots = [];
 		}
 
+		$options = self::sanitize_options($options);
+		$latest = reset($snapshots);
+		if (is_array($latest) && isset($latest['options']) && self::is_same_content(self::sanitize_options($latest['options']), $options)) {
+			return;
+		}
+
 		$entry = [
 			'id' => wp_generate_uuid4(),
 			'created_at' => gmdate('c'),
 			'label' => sanitize_key((string) $label),
-			'options' => self::sanitize_options($options)
+			'options' => $options
 		];
 
 		array_unshift($snapshots, $entry);
@@ -248,29 +299,37 @@ class CYBOCOMA_Options {
 	}
 
 	/**
-	 * Restore snapshot by ID.
+	 * Get a single snapshot by ID.
 	 *
 	 * @param string $snapshot_id Snapshot ID.
 	 * @param string $locale Locale value.
 	 * @return array|null
 	 */
-	public static function restore_snapshot($snapshot_id, $locale = '') {
+	public static function get_snapshot($snapshot_id, $locale = '') {
 		$snapshot_id = sanitize_text_field((string) $snapshot_id);
 		if ($snapshot_id === '') {
 			return null;
 		}
 
-		$snapshots = self::get_snapshots($locale);
-		foreach ($snapshots as $snapshot) {
-			if (!isset($snapshot['id']) || $snapshot['id'] !== $snapshot_id) {
-				continue;
+		foreach (self::get_snapshots($locale) as $snapshot) {
+			if ($snapshot['id'] === $snapshot_id) {
+				return $snapshot;
 			}
-
-			$restored = self::update_options($snapshot['options'], $locale, 'rollback');
-			return $restored;
 		}
 
 		return null;
+	}
+
+	/**
+	 * Restore snapshot by ID.
+	 *
+	 * @param string $snapshot_id Snapshot ID.
+	 * @param string $locale Locale value.
+	 * @return array|null Restored options, or null when missing or not writable.
+	 */
+	public static function restore_snapshot($snapshot_id, $locale = '') {
+		$snapshot = self::get_snapshot($snapshot_id, $locale);
+		return $snapshot === null ? null : self::update_options($snapshot['options'], $locale, 'rollback');
 	}
 
 	/**
