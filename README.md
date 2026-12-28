@@ -1,17 +1,17 @@
 # Cybokron Consent Manager Translations for YOOtheme Pro
 
-[![WordPress Plugin Version](https://img.shields.io/badge/version-1.5.2-blue.svg)](https://github.com/ercanatay/cybokron-consent-manager-translations-yootheme)
-[![WordPress Tested](https://img.shields.io/badge/WordPress-5.0--7.0-green.svg)](https://wordpress.org)
+[![WordPress Plugin Version](https://img.shields.io/badge/version-1.5.3-blue.svg)](https://github.com/ercanatay/cybokron-consent-manager-translations-yootheme)
+[![WordPress Tested](https://img.shields.io/badge/WordPress-5.0--7.2-green.svg)](https://wordpress.org)
 [![PHP Version](https://img.shields.io/badge/PHP-7.4%2B-purple.svg)](https://php.net)
 [![License](https://img.shields.io/badge/license-GPL--2.0%2B-red.svg)](https://www.gnu.org/licenses/gpl-2.0.html)
 
 **Easily translate YOOtheme Pro 5 Consent Manager texts from the WordPress admin panel.**
 
-A lightweight WordPress plugin that allows you to customize all 21 text strings in the YOOtheme Pro 5 Consent Manager directly from your admin panel. No coding required!
+A lightweight WordPress plugin that allows you to customize all 25 text strings in the YOOtheme Pro 5 Consent Manager directly from your admin panel. No coding required!
 
 ## 🎯 Features
 
-- ✅ **21 Translatable Strings** - All consent manager texts
+- ✅ **25 Translatable Strings** - All consent manager texts
 - ✅ **36 Pre-configured Languages** - Ready to use out of the box
 - ✅ **Auto Language Detection** - Automatically uses WordPress default language
 - ✅ **Locale Scope Support** - Store different overrides per WordPress locale
@@ -66,6 +66,16 @@ A lightweight WordPress plugin that allows you to customize all 21 text strings 
 
 > **Auto Detection:** Set language to "Auto" and the plugin will automatically detect your WordPress site language!
 
+#### Languages without a preset
+
+In Auto mode the plugin only applies a preset when one exists for the current WordPress locale. For any other locale (for example Catalan, `ca`):
+
+- YOOtheme's own translation stays in place; it is not replaced with English.
+- Texts you customize for that locale scope are still applied.
+- To force a preset anyway, select it explicitly instead of "Auto".
+
+The Chinese preset uses Simplified characters. For `zh_TW`, `zh_HK` and `zh_MO`, Auto mode uses it only for texts YOOtheme has not translated.
+
 ## 📋 Translatable Strings
 
 ### Banner
@@ -92,6 +102,12 @@ A lightweight WordPress plugin that allows you to customize all 21 text strings 
 - Accept All
 - Reject All
 - Save
+
+### Services
+- OpenStreetMap consent text
+- Google Maps consent text
+- Vimeo consent text
+- YouTube consent text
 
 ## 📦 Installation
 
@@ -133,7 +149,7 @@ composer update ercanatay/cybokron-consent-manager-translations-yootheme
 
 ## ⚙️ Configuration
 
-1. Go to **Settings → Cybokron Consent Manager Translations for YOOtheme Pro**
+1. Go to **Consent Translations** in the WordPress admin menu
 2. Select your language preset or set to "Auto"
 3. Configure **WordPress.org Update Status** checks (site-wide toggle)
 4. Customize any text as needed
@@ -152,7 +168,22 @@ composer update ercanatay/cybokron-consent-manager-translations-yootheme
 - Default: enabled on new installs
 - Check interval: every 12 hours (`twicedaily`)
 - Manual trigger: **Check Now** button in plugin settings
-- Status labels are human-readable in admin (for example: `Up to date`, `Update available`)
+- Status labels are human-readable in admin (for example: `Up to date`, `Update available`); `Unknown` means WordPress holds no update data for the plugin
+
+### Privacy Policy Link Fields
+
+YOOtheme inserts the policy URL with PHP's `sprintf()`, so these two fields have a fixed format:
+
+- Use `%s` or `%1$s` exactly once.
+- Write a literal percent sign as `%%`, for example `100%% private: <a href="%s">Privacy Policy</a>`.
+
+Other formats are rejected on save and import. If an invalid text is already stored, the plugin shows the preset instead.
+
+### Import
+
+- Accepts JSON files exported by this plugin, up to 150 KB.
+- Imports the settings of the selected locale scope only. If the file holds another locale, the plugin asks before importing.
+- Files that are not a settings export are rejected and leave the current settings unchanged.
 
 ## 🔧 Requirements
 
@@ -179,7 +210,8 @@ add_filter('gettext', function($translated, $original, $domain) {
 ### Filter Hooks
 
 ```php
-// Modify translations programmatically
+// Modify translations programmatically.
+// $language is an empty string when no preset exists for the current locale.
 add_filter('cybocoma_translations', function($translations, $language) {
     $translations['button_accept'] = 'I Agree';
     return $translations;
@@ -226,7 +258,7 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 'fr_FR' => 'fr',
 ```
 
-2. Create a JSON file in the `languages/` directory (e.g., `languages/fr.json`) with all 21 string keys:
+2. Create a JSON file in the `languages/` directory (e.g., `languages/fr.json`) with all 25 string keys:
 
 ```json
 {
@@ -250,11 +282,33 @@ Contributions are welcome! Please feel free to submit a Pull Request.
     "hide_services": "Masquer les services",
     "modal_accept": "Tout accepter",
     "modal_reject": "Tout refuser",
-    "modal_save": "Enregistrer"
+    "modal_save": "Enregistrer",
+    "service_text_openstreetmap": "Afficher le contenu externe d'OpenStreetMap.",
+    "service_text_google_maps": "Afficher le contenu externe de Google Maps.",
+    "service_text_vimeo": "Afficher le contenu externe de Vimeo.",
+    "service_text_youtube": "Afficher le contenu externe de YouTube."
 }
 ```
 
+3. Run the tests described in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## 📝 Changelog
+
+### 1.5.3 (2026-12-28)
+- **Security**: The live preview no longer runs HTML hidden in encoded text (`&lt;img …&gt;`), and it drops links with unsafe schemes such as `javascript:`. Encoded tags are now rejected on save, import, snapshot restore and locale copy
+- **Fixed**: An extra `%` in a Privacy Policy link text could stop the front end with a PHP 8 error. Such texts are rejected, and texts already stored fall back to the preset
+- **Fixed**: Import rejected every JSON file. It now works and checks the file structure before changing any setting
+- **Fixed**: The "Services" tab did not open
+- **Changed**: In Auto mode, languages without a preset (for example Catalan) keep YOOtheme's own translation instead of being replaced with English. Three-letter locales are no longer mistaken for a two-letter language
+- **Fixed**: The settings that a change replaces are kept as a `before_change` snapshot, so the first change can be undone
+- **Fixed**: Switching the locale scope or language preset asks before discarding changes, and a failed request no longer leaves the form on the wrong locale
+- **Fixed**: The update panel shows `Unknown` or an error instead of `Up to date` when there is no update data, and **Check Now** really requests new data
+- **Fixed**: A missing update-check event is scheduled again; the health check now compares all 25 source texts with the YOOtheme files and lists differences
+- **Fixed**: Backslashes in texts are preserved; uninstall cleans all sites of large multisite networks
+- **Accessibility**: Dialogs support Escape and keep keyboard focus, field errors are announced, and toggles show focus
+- **Composer**: `composer.json` still said 1.4.3, so Composer skipped later releases; the version is now checked before each release
+- **Development**: Release actions are pinned to commit hashes, regression tests are back, and CI runs on pull requests
+- **Tested**: up to WordPress 7.2
 
 ### 1.5.2 (2026-10-18)
 - **Housekeeping**: Plugin and author website links now point to https://cybokron.com; no functional changes
@@ -485,7 +539,7 @@ This plugin works by matching the **exact original English strings** from YOOthe
 
 ### Tested With
 - YOOtheme Pro 5.x
-- WordPress 5.0 - 7.0
+- WordPress 5.0 - 7.2
 - PHP 7.4 - 8.4
 
 ## 🐛 Known Issues

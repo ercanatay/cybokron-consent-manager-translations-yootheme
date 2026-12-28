@@ -2,8 +2,8 @@
 /**
  * Plugin Name: Cybokron Consent Manager Translations for YOOtheme Pro
  * Plugin URI: https://cybokron.com
- * Description: Easily translate YOOtheme Pro 5 Consent Manager texts from the WordPress admin panel. Supports multiple languages including English, Turkish, Hindi, Korean, Arabic, and German.
- * Version: 1.5.2
+ * Description: Easily translate YOOtheme Pro 5 Consent Manager texts from the WordPress admin panel. Includes presets for 36 languages.
+ * Version: 1.5.3
  * Author: Ercan ATAY
  * Author URI: https://cybokron.com
  * License: GPL v2 or later
@@ -20,7 +20,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Plugin constants
-define('CYBOCOMA_VERSION', '1.5.2');
+define('CYBOCOMA_VERSION', '1.5.3');
 define('CYBOCOMA_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('CYBOCOMA_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('CYBOCOMA_PLUGIN_BASENAME', plugin_basename(__FILE__));
@@ -113,19 +113,13 @@ final class CYBOCOMA_Consent_Translations {
 	}
 
 	/**
-	 * Initialize translator (only if enabled)
+	 * Initialize translator (it checks the enabled setting per locale)
 	 */
 	public function init_translator() {
 		if (defined('CYBOCOMA_DISABLED') && CYBOCOMA_DISABLED) {
 			return;
 		}
 
-		// Skip translator initialization if disabled (performance optimization)
-		$options = CYBOCOMA_Options::get_options();
-		if (empty($options['enabled'])) {
-			return;
-		}
-		
 		CYBOCOMA_Translator::get_instance();
 	}
 

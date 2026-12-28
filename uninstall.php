@@ -13,23 +13,7 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 	exit;
 }
 
-// Clear scheduled cron events
 $cybocoma_cron_hook = 'cybocoma_updater_cron_check';
-if (function_exists('wp_unschedule_hook')) {
-	wp_unschedule_hook($cybocoma_cron_hook);
-} else {
-	$cybocoma_cron_ts = wp_next_scheduled($cybocoma_cron_hook);
-	while ($cybocoma_cron_ts) {
-		wp_unschedule_event($cybocoma_cron_ts, $cybocoma_cron_hook);
-		$cybocoma_cron_ts = wp_next_scheduled($cybocoma_cron_hook);
-	}
-}
-
-// Delete legacy plugin option
-delete_option('cybocoma_consent_translations');
-delete_option('cybocoma_health_report');
-delete_option('cybocoma_updater_settings');
-delete_option('cybocoma_updater_state');
 
 /**
  * Delete locale-scoped options and snapshot options.
@@ -41,7 +25,9 @@ function cybocoma_delete_scoped_options() {
 
 	$patterns = [
 		'cybocoma_consent_translations__%',
-		'cybocoma_consent_translations_snapshots__%'
+		'cybocoma_consent_translations_snapshots__%',
+		'yt_consent_translations__%',
+		'yt_consent_translations_snapshots__%'
 	];
 
 	foreach ($patterns as $pattern) {
@@ -64,29 +50,57 @@ function cybocoma_delete_scoped_options() {
 	}
 }
 
-cybocoma_delete_scoped_options();
-
-// For multisite, delete options from all sites
-if (is_multisite()) {
-	// Using get_sites() for better compatibility with modern WordPress
-	$cybocoma_sites = get_sites(['fields' => 'ids']);
-
-	foreach ($cybocoma_sites as $cybocoma_blog_id) {
-		switch_to_blog($cybocoma_blog_id);
-		if (function_exists('wp_unschedule_hook')) {
-			wp_unschedule_hook($cybocoma_cron_hook);
-		} else {
-			$cybocoma_cron_ts = wp_next_scheduled($cybocoma_cron_hook);
-			while ($cybocoma_cron_ts) {
-				wp_unschedule_event($cybocoma_cron_ts, $cybocoma_cron_hook);
-				$cybocoma_cron_ts = wp_next_scheduled($cybocoma_cron_hook);
-			}
+/**
+ * Remove all plugin data of the current site.
+ *
+ * @param string $cron_hook Updater cron hook name.
+ * @return void
+ */
+function cybocoma_uninstall_site($cron_hook) {
+	if (function_exists('wp_unschedule_hook')) {
+		wp_unschedule_hook($cron_hook);
+	} else {
+		$timestamp = wp_next_scheduled($cron_hook);
+		while ($timestamp) {
+			wp_unschedule_event($timestamp, $cron_hook);
+			$timestamp = wp_next_scheduled($cron_hook);
 		}
-		delete_option('cybocoma_consent_translations');
-		delete_option('cybocoma_health_report');
-		delete_option('cybocoma_updater_settings');
-		delete_option('cybocoma_updater_state');
-		cybocoma_delete_scoped_options();
-		restore_current_blog();
 	}
+
+	delete_option('cybocoma_consent_translations');
+	delete_option('cybocoma_health_report');
+	delete_option('cybocoma_updater_settings');
+	delete_option('cybocoma_updater_state');
+	delete_transient('cybocoma_updater_refresh_lock');
+
+	// Option names used before 1.3.13.
+	delete_option('yt_consent_translations');
+	delete_option('ytct_health_report');
+	delete_option('ytct_updater_settings');
+	delete_option('ytct_updater_state');
+
+	cybocoma_delete_scoped_options();
+}
+
+if (is_multisite()) {
+	// get_sites() returns 100 sites by default, so walk through all pages.
+	$cybocoma_offset = 0;
+	do {
+		$cybocoma_sites = get_sites([
+			'fields' => 'ids',
+			'number' => 100,
+			'offset' => $cybocoma_offset,
+			'orderby' => 'id'
+		]);
+
+		foreach ($cybocoma_sites as $cybocoma_blog_id) {
+			switch_to_blog($cybocoma_blog_id);
+			cybocoma_uninstall_site($cybocoma_cron_hook);
+			restore_current_blog();
+		}
+
+		$cybocoma_offset += 100;
+	} while (count($cybocoma_sites) === 100);
+} else {
+	cybocoma_uninstall_site($cybocoma_cron_hook);
 }

@@ -14,9 +14,10 @@ if (!current_user_can('manage_options')) {
 }
 
 $cybocoma_scope_locale = CYBOCOMA_Options::normalize_locale(get_locale());
-$cybocoma_scope_locale_input = filter_input(INPUT_GET, 'scope_locale', FILTER_DEFAULT);
-if (is_scalar($cybocoma_scope_locale_input) && $cybocoma_scope_locale_input !== '') {
-	$cybocoma_scope_locale = CYBOCOMA_Options::normalize_locale(sanitize_text_field(wp_unslash((string) $cybocoma_scope_locale_input)));
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only view parameter.
+$cybocoma_scope_locale_input = isset($_GET['scope_locale']) && is_scalar($_GET['scope_locale']) ? sanitize_text_field(wp_unslash((string) $_GET['scope_locale'])) : '';
+if (CYBOCOMA_Options::is_valid_locale($cybocoma_scope_locale_input)) {
+	$cybocoma_scope_locale = CYBOCOMA_Options::normalize_locale($cybocoma_scope_locale_input);
 }
 
 $cybocoma_options = CYBOCOMA_Options::get_options($cybocoma_scope_locale);
@@ -40,7 +41,7 @@ $cybocoma_detected_language = CYBOCOMA_Strings::detect_language_from_locale($cyb
 $cybocoma_effective_language = $cybocoma_current_language === 'auto'
 	? $cybocoma_detected_language
 	: CYBOCOMA_Strings::resolve_language_code($cybocoma_current_language, false);
-$cybocoma_detected_name = isset($cybocoma_languages[$cybocoma_detected_language]) ? $cybocoma_languages[$cybocoma_detected_language] : 'English';
+$cybocoma_detected_name = CYBOCOMA_Strings::get_auto_language_label($cybocoma_scope_locale);
 $cybocoma_string_groups = CYBOCOMA_Strings::get_string_groups();
 $cybocoma_translations = CYBOCOMA_Strings::get_translations($cybocoma_effective_language);
 $cybocoma_original_strings = CYBOCOMA_Strings::get_string_keys();
@@ -59,6 +60,23 @@ $cybocoma_update_channel_enabled = isset($cybocoma_updater['enabled']) ? (bool) 
 $cybocoma_updater_status_label = !empty($cybocoma_updater['statusLabel'])
 	? (string) $cybocoma_updater['statusLabel']
 	: CYBOCOMA_Updater::get_status_label(isset($cybocoma_updater['status']) ? (string) $cybocoma_updater['status'] : 'idle');
+
+/**
+ * Escape a form value so that the field shows exactly what is stored.
+ *
+ * esc_attr() leaves existing character references alone, so a stored "&lt;img&gt;"
+ * would reach scripts as "<img>". Encoding every ampersand keeps it as text.
+ */
+$cybocoma_field_value = static function ($cybocoma_text) {
+	return htmlspecialchars((string) $cybocoma_text, ENT_QUOTES, 'UTF-8', true);
+};
+
+/**
+ * Render a privacy link string for the preview, with "#" in place of the URL.
+ */
+$cybocoma_preview_link = static function ($cybocoma_text) {
+	return wp_kses(strtr((string) $cybocoma_text, ['%%' => '%', '%1$s' => '#', '%s' => '#']), CYBOCOMA_Strings::get_allowed_html());
+};
 ?>
 
 <div class="cybocoma-wrap">
@@ -176,11 +194,13 @@ $cybocoma_updater_status_label = !empty($cybocoma_updater['statusLabel'])
 						<?php foreach ($cybocoma_health['issues'] as $cybocoma_issue) : ?>
 							<li class="cybocoma-health-issue"><?php echo esc_html($cybocoma_issue); ?></li>
 						<?php endforeach; ?>
-					<?php elseif (!empty($cybocoma_health['warnings'])) : ?>
+					<?php endif; ?>
+					<?php if (!empty($cybocoma_health['warnings'])) : ?>
 						<?php foreach ($cybocoma_health['warnings'] as $cybocoma_warning) : ?>
 							<li class="cybocoma-health-warning"><?php echo esc_html($cybocoma_warning); ?></li>
 						<?php endforeach; ?>
-					<?php else : ?>
+					<?php endif; ?>
+					<?php if (empty($cybocoma_health['issues']) && empty($cybocoma_health['warnings'])) : ?>
 						<li class="cybocoma-health-ok"><?php esc_html_e('No compatibility issues reported.', 'cybokron-consent-manager-translations-yootheme'); ?></li>
 					<?php endif; ?>
 				</ul>
@@ -212,7 +232,7 @@ $cybocoma_updater_status_label = !empty($cybocoma_updater['statusLabel'])
 
 			<div class="cybocoma-search-bar">
 				<div class="cybocoma-search-wrapper">
-					<input type="text" id="cybocoma-search-strings" class="cybocoma-search-input" placeholder="<?php esc_attr_e('Search translation strings...', 'cybokron-consent-manager-translations-yootheme'); ?>">
+					<input type="text" id="cybocoma-search-strings" class="cybocoma-search-input" aria-label="<?php esc_attr_e('Search translation strings', 'cybokron-consent-manager-translations-yootheme'); ?>" placeholder="<?php esc_attr_e('Search translation strings...', 'cybokron-consent-manager-translations-yootheme'); ?>">
 					<button type="button" id="cybocoma-search-clear" class="cybocoma-search-clear" style="display:none;" aria-label="<?php esc_attr_e('Clear search', 'cybokron-consent-manager-translations-yootheme'); ?>">&times;</button>
 				</div>
 				<div class="cybocoma-stats-info">
@@ -269,7 +289,8 @@ $cybocoma_updater_status_label = !empty($cybocoma_updater['statusLabel'])
 									class="cybocoma-input cybocoma-textarea"
 									data-key="<?php echo esc_attr($cybocoma_key); ?>"
 									data-original-length="<?php echo esc_attr(strlen($cybocoma_original)); ?>"
-									data-preset="<?php echo esc_attr($cybocoma_preset); ?>"
+									data-preset="<?php echo $cybocoma_field_value($cybocoma_preset); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by htmlspecialchars(). ?>"
+									aria-describedby="cybocoma-feedback-<?php echo esc_attr($cybocoma_key); ?>"
 									placeholder="<?php esc_attr_e('Enter translation...', 'cybokron-consent-manager-translations-yootheme'); ?>"
 								><?php echo esc_textarea($cybocoma_value); ?></textarea>
 							<?php else : ?>
@@ -278,10 +299,11 @@ $cybocoma_updater_status_label = !empty($cybocoma_updater['statusLabel'])
 									id="cybocoma-string-<?php echo esc_attr($cybocoma_key); ?>"
 									name="strings[<?php echo esc_attr($cybocoma_key); ?>]"
 									class="cybocoma-input"
-									value="<?php echo esc_attr($cybocoma_value); ?>"
+									value="<?php echo $cybocoma_field_value($cybocoma_value); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by htmlspecialchars(). ?>"
 									data-key="<?php echo esc_attr($cybocoma_key); ?>"
 									data-original-length="<?php echo esc_attr(strlen($cybocoma_original)); ?>"
-									data-preset="<?php echo esc_attr($cybocoma_preset); ?>"
+									data-preset="<?php echo $cybocoma_field_value($cybocoma_preset); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by htmlspecialchars(). ?>"
+									aria-describedby="cybocoma-feedback-<?php echo esc_attr($cybocoma_key); ?>"
 									placeholder="<?php esc_attr_e('Enter translation...', 'cybokron-consent-manager-translations-yootheme'); ?>"
 								>
 							<?php endif; ?>
@@ -297,16 +319,17 @@ $cybocoma_updater_status_label = !empty($cybocoma_updater['statusLabel'])
 								<span class="cybocoma-placeholder-note">
 									<?php
 									printf(
-										/* translators: 1: %s placeholder token, 2: %1$s placeholder token. */
-										esc_html__('Keep %1$s or %2$s in your translation. It will be replaced with the Privacy Policy URL.', 'cybokron-consent-manager-translations-yootheme'),
+										/* translators: 1: %s placeholder token, 2: %1$s placeholder token, 3: escaped percent sign. */
+										esc_html__('Keep %1$s or %2$s in your translation. It will be replaced with the Privacy Policy URL. Write a literal percent sign as %3$s.', 'cybokron-consent-manager-translations-yootheme'),
 										'%s',
-										'%1$s'
+										'%1$s',
+										'%%'
 									);
 									?>
 								</span>
 							<?php endif; ?>
 
-							<div class="cybocoma-inline-feedback" data-key="<?php echo esc_attr($cybocoma_key); ?>"></div>
+							<div class="cybocoma-inline-feedback" id="cybocoma-feedback-<?php echo esc_attr($cybocoma_key); ?>" data-key="<?php echo esc_attr($cybocoma_key); ?>"></div>
 						</div>
 					<?php endforeach; ?>
 				</div>
@@ -316,7 +339,7 @@ $cybocoma_updater_status_label = !empty($cybocoma_updater['statusLabel'])
 				<h3><?php esc_html_e('Live Preview', 'cybokron-consent-manager-translations-yootheme'); ?></h3>
 				<div class="cybocoma-preview-banner">
 					<p class="cybocoma-preview-text" data-preview-key="banner_text"><?php echo esc_html(isset($cybocoma_effective_strings['banner_text']) ? $cybocoma_effective_strings['banner_text'] : ''); ?></p>
-					<p class="cybocoma-preview-link" data-preview-key="banner_link"><?php echo wp_kses_post(isset($cybocoma_effective_strings['banner_link']) ? str_replace('%s', '#', $cybocoma_effective_strings['banner_link']) : ''); ?></p>
+					<p class="cybocoma-preview-link" data-preview-key="banner_link"><?php echo $cybocoma_preview_link(isset($cybocoma_effective_strings['banner_link']) ? $cybocoma_effective_strings['banner_link'] : ''); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by wp_kses(). ?></p>
 					<div class="cybocoma-preview-actions">
 						<button type="button" class="cybocoma-btn cybocoma-btn-primary" disabled data-preview-key="button_accept"><?php echo esc_html(isset($cybocoma_effective_strings['button_accept']) ? $cybocoma_effective_strings['button_accept'] : ''); ?></button>
 						<button type="button" class="cybocoma-btn cybocoma-btn-secondary" disabled data-preview-key="button_reject"><?php echo esc_html(isset($cybocoma_effective_strings['button_reject']) ? $cybocoma_effective_strings['button_reject'] : ''); ?></button>
@@ -326,7 +349,7 @@ $cybocoma_updater_status_label = !empty($cybocoma_updater['statusLabel'])
 				<div class="cybocoma-preview-modal">
 					<h4 data-preview-key="modal_title"><?php echo esc_html(isset($cybocoma_effective_strings['modal_title']) ? $cybocoma_effective_strings['modal_title'] : ''); ?></h4>
 					<p data-preview-key="modal_content"><?php echo esc_html(isset($cybocoma_effective_strings['modal_content']) ? $cybocoma_effective_strings['modal_content'] : ''); ?></p>
-					<p class="cybocoma-preview-link" data-preview-key="modal_content_link"><?php echo wp_kses_post(isset($cybocoma_effective_strings['modal_content_link']) ? str_replace('%s', '#', $cybocoma_effective_strings['modal_content_link']) : ''); ?></p>
+					<p class="cybocoma-preview-link" data-preview-key="modal_content_link"><?php echo $cybocoma_preview_link(isset($cybocoma_effective_strings['modal_content_link']) ? $cybocoma_effective_strings['modal_content_link'] : ''); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by wp_kses(). ?></p>
 					<div class="cybocoma-preview-actions">
 						<button type="button" class="cybocoma-btn cybocoma-btn-primary" disabled data-preview-key="modal_accept"><?php echo esc_html(isset($cybocoma_effective_strings['modal_accept']) ? $cybocoma_effective_strings['modal_accept'] : ''); ?></button>
 						<button type="button" class="cybocoma-btn cybocoma-btn-danger" disabled data-preview-key="modal_reject"><?php echo esc_html(isset($cybocoma_effective_strings['modal_reject']) ? $cybocoma_effective_strings['modal_reject'] : ''); ?></button>
@@ -393,11 +416,11 @@ $cybocoma_updater_status_label = !empty($cybocoma_updater['statusLabel'])
 </div>
 
 <div id="cybocoma-import-modal" class="cybocoma-modal-overlay">
-	<div class="cybocoma-modal">
-		<h3><?php esc_html_e('Import Settings', 'cybokron-consent-manager-translations-yootheme'); ?></h3>
+	<div class="cybocoma-modal" role="dialog" aria-modal="true" aria-labelledby="cybocoma-import-title">
+		<h3 id="cybocoma-import-title"><?php esc_html_e('Import Settings', 'cybokron-consent-manager-translations-yootheme'); ?></h3>
 		<form id="cybocoma-import-form" enctype="multipart/form-data">
 			<div class="cybocoma-file-input-wrapper">
-				<input type="file" id="cybocoma-import-file" accept=".json">
+				<input type="file" id="cybocoma-import-file" accept=".json" aria-label="<?php esc_attr_e('Settings file (JSON)', 'cybokron-consent-manager-translations-yootheme'); ?>">
 				<p><?php esc_html_e('Click or drag a JSON file here', 'cybokron-consent-manager-translations-yootheme'); ?></p>
 				<p class="cybocoma-file-name" style="display: none;"></p>
 			</div>
@@ -414,8 +437,8 @@ $cybocoma_updater_status_label = !empty($cybocoma_updater['statusLabel'])
 </div>
 
 <div id="cybocoma-copy-locale-modal" class="cybocoma-modal-overlay">
-	<div class="cybocoma-modal">
-		<h3><?php esc_html_e('Copy Settings From Another Locale', 'cybokron-consent-manager-translations-yootheme'); ?></h3>
+	<div class="cybocoma-modal" role="dialog" aria-modal="true" aria-labelledby="cybocoma-copy-locale-title">
+		<h3 id="cybocoma-copy-locale-title"><?php esc_html_e('Copy Settings From Another Locale', 'cybokron-consent-manager-translations-yootheme'); ?></h3>
 		<p class="cybocoma-help-text"><?php esc_html_e('Select a source locale to copy all translation settings from. This will overwrite the current locale scope settings.', 'cybokron-consent-manager-translations-yootheme'); ?></p>
 		<form id="cybocoma-copy-locale-form">
 			<div class="cybocoma-copy-locale-select">

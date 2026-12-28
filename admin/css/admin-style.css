@@ -597,6 +597,11 @@ li.cybocoma-health-warning {
     cursor: pointer;
 }
 
+.cybocoma-file-input-wrapper:focus-within {
+    outline: 2px solid #145374;
+    outline-offset: 2px;
+}
+
 .cybocoma-file-input-wrapper p {
     margin: 0;
     color: #666;
@@ -663,6 +668,11 @@ li.cybocoma-health-warning {
 
 .cybocoma-switch input:checked + .cybocoma-switch-slider {
     background: linear-gradient(135deg, #1f6f8b 0%, #145374 100%);
+}
+
+.cybocoma-switch input:focus-visible + .cybocoma-switch-slider {
+    outline: 2px solid #145374;
+    outline-offset: 2px;
 }
 
 .cybocoma-switch input:checked + .cybocoma-switch-slider:before {

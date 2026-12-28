@@ -18,6 +18,23 @@ if (!defined('ABSPATH')) {
 class CYBOCOMA_Strings {
 
 	/**
+	 * Maximum accepted length (in characters) of a single custom string.
+	 */
+	const MAX_STRING_LENGTH = 5000;
+
+	/**
+	 * HTML allowed in consent strings. Shared by storage, preview and front-end output.
+	 */
+	private static $allowed_html = [
+		'a' => [
+			'href' => true,
+			'title' => true,
+			'target' => true,
+			'rel' => true,
+		],
+	];
+
+	/**
 	 * Available languages
 	 */
 	private static $languages = [
@@ -153,7 +170,19 @@ class CYBOCOMA_Strings {
 	}
 
 	/**
-	 * Base language code mapping (2-letter codes to plugin language codes)
+	 * Locales whose preset is written in a related script or variant.
+	 *
+	 * The Chinese preset uses Simplified characters, so for these locales it only
+	 * fills strings YOOtheme leaves untranslated and never replaces its translation.
+	 */
+	private static $approximate_locales = [
+		'zh_TW' => true,
+		'zh_HK' => true,
+		'zh_MO' => true
+	];
+
+	/**
+	 * Base language code mapping (language subtag to plugin language codes)
 	 * Used as fallback when exact locale is not found
 	 */
 	private static $base_lang_map = [
@@ -165,8 +194,8 @@ class CYBOCOMA_Strings {
 		'fi' => 'fi', 'nb' => 'nb', 'nn' => 'nb', 'no' => 'nb',
 		'he' => 'he', 'ms' => 'ms', 'bn' => 'bn', 'fa' => 'fa',
 		'ta' => 'ta', 'te' => 'te', 'mr' => 'mr', 'sw' => 'sw',
-		'tl' => 'tl', 'tr' => 'tr', 'hi' => 'hi', 'ko' => 'ko',
-		'ar' => 'ar', 'de' => 'de'
+		'tl' => 'tl', 'fil' => 'tl', 'tr' => 'tr', 'hi' => 'hi', 'ko' => 'ko',
+		'ar' => 'ar', 'ary' => 'ar', 'arq' => 'ar', 'de' => 'de'
 	];
 
 	/**
@@ -223,10 +252,15 @@ class CYBOCOMA_Strings {
 	 */
 	public static function get_supported_wp_locales() {
 		$locales = array_keys(self::$locale_map);
-		$current = get_locale();
+		$candidates = function_exists('get_available_languages') ? get_available_languages() : [];
+		$candidates[] = get_locale();
+
 		$locale_lookup = array_fill_keys($locales, true);
-		if (is_string($current) && $current !== '' && !isset($locale_lookup[$current])) {
-			$locales[] = $current;
+		foreach ($candidates as $candidate) {
+			if (is_string($candidate) && $candidate !== '' && !isset($locale_lookup[$candidate])) {
+				$locale_lookup[$candidate] = true;
+				$locales[] = $candidate;
+			}
 		}
 
 		sort($locales);
@@ -241,21 +275,33 @@ class CYBOCOMA_Strings {
 	 */
 	public static function get_locale_label($locale) {
 		$locale = is_string($locale) ? $locale : '';
-		$lang_code = self::detect_language_from_locale($locale);
-		$languages = self::get_languages();
-		$lang_name = isset($languages[$lang_code]) ? $languages[$lang_code] : strtoupper($lang_code);
-		return sprintf('%s (%s)', $locale, $lang_name);
+		return sprintf('%s (%s)', $locale, self::get_auto_language_label($locale));
 	}
 
 	/**
-	 * Resolve plugin language code from arbitrary locale.
+	 * Describe what the "auto" preset resolves to for a locale.
 	 *
 	 * @param string $locale Locale value.
 	 * @return string
 	 */
-	public static function detect_language_from_locale($locale) {
+	public static function get_auto_language_label($locale) {
+		$lang_code = self::match_language_from_locale($locale);
+		if ($lang_code === null) {
+			return __('no preset, YOOtheme translation kept', 'cybokron-consent-manager-translations-yootheme');
+		}
+
+		return isset(self::$languages[$lang_code]) ? self::$languages[$lang_code] : strtoupper($lang_code);
+	}
+
+	/**
+	 * Match a WordPress locale to a bundled preset.
+	 *
+	 * @param string $locale Locale value.
+	 * @return string|null Language code, or null when no preset exists for the locale.
+	 */
+	public static function match_language_from_locale($locale) {
 		if (!is_string($locale) || $locale === '') {
-			return 'en';
+			return null;
 		}
 
 		$normalized = str_replace('-', '_', $locale);
@@ -263,8 +309,34 @@ class CYBOCOMA_Strings {
 			return self::$locale_map[$normalized];
 		}
 
-		$base_lang = substr($normalized, 0, 2);
-		return isset(self::$base_lang_map[$base_lang]) ? self::$base_lang_map[$base_lang] : 'en';
+		// Compare the whole language subtag: "ido" is Ido, not Indonesian ("id").
+		$parts = explode('_', $normalized);
+		$base_lang = strtolower($parts[0]);
+		return isset(self::$base_lang_map[$base_lang]) ? self::$base_lang_map[$base_lang] : null;
+	}
+
+	/**
+	 * Resolve plugin language code from arbitrary locale.
+	 *
+	 * Falls back to English, which the admin screen uses as reference text. Use
+	 * match_language_from_locale() to know whether a preset really exists.
+	 *
+	 * @param string $locale Locale value.
+	 * @return string
+	 */
+	public static function detect_language_from_locale($locale) {
+		$matched = self::match_language_from_locale($locale);
+		return $matched === null ? 'en' : $matched;
+	}
+
+	/**
+	 * Whether the preset matched for a locale is only an approximation.
+	 *
+	 * @param string $locale Locale value.
+	 * @return bool
+	 */
+	public static function is_approximate_locale($locale) {
+		return is_string($locale) && isset(self::$approximate_locales[str_replace('-', '_', $locale)]);
 	}
 
 	/**
@@ -485,5 +557,78 @@ class CYBOCOMA_Strings {
 	public static function has_placeholder($key) {
 		static $placeholders = ['banner_link' => true, 'modal_content_link' => true];
 		return isset($placeholders[$key]);
+	}
+
+	/**
+	 * Get the HTML allow-list for consent strings.
+	 *
+	 * @return array
+	 */
+	public static function get_allowed_html() {
+		return self::$allowed_html;
+	}
+
+	/**
+	 * Check that a privacy link string is safe to use as a sprintf() format.
+	 *
+	 * YOOtheme calls sprintf($text, $url), so the text must hold exactly one %s or
+	 * %1$s. A literal percent sign has to be written as %%. Anything else throws a
+	 * ValueError or ArgumentCountError on PHP 8.
+	 *
+	 * @param string $value String value.
+	 * @return bool
+	 */
+	public static function is_valid_link_format($value) {
+		if (!is_string($value)) {
+			return false;
+		}
+
+		$without_literals = str_replace('%%', '', $value);
+		$without_url = preg_replace('/%(?:1\$)?s/', '', $without_literals, -1, $count);
+
+		return $count === 1 && is_string($without_url) && strpos($without_url, '%') === false;
+	}
+
+	/**
+	 * Check whether a value hides HTML tags behind character references.
+	 *
+	 * Such text passes wp_kses() because it holds no real tags, yet it turns back
+	 * into markup as soon as a browser or script decodes it.
+	 *
+	 * @param string $value String value.
+	 * @return bool
+	 */
+	public static function has_encoded_html($value) {
+		$value = (string) $value;
+		$tag_pattern = '~<[a-z/!?]~i';
+		$plain_tags = preg_match_all($tag_pattern, $value);
+
+		// Decode repeatedly so nested encodings such as &amp;lt; are caught as well.
+		for ($i = 0; $i < 5; $i++) {
+			$decoded = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+			if ($decoded === $value) {
+				return false;
+			}
+
+			if (preg_match_all($tag_pattern, $decoded) > $plain_tags) {
+				return true;
+			}
+
+			$value = $decoded;
+		}
+
+		// Nothing legitimate is encoded this deeply.
+		return true;
+	}
+
+	/**
+	 * Check whether a value exceeds the accepted length.
+	 *
+	 * @param string $value String value.
+	 * @return bool
+	 */
+	public static function is_too_long($value) {
+		$length = function_exists('mb_strlen') ? mb_strlen((string) $value, 'UTF-8') : strlen((string) $value);
+		return $length > self::MAX_STRING_LENGTH;
 	}
 }
